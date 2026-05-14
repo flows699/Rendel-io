@@ -1,0 +1,141 @@
+# CLAUDE.md
+
+> **App brand**: **Rendel.io** *(appears in UI: browser title, login screen, headers)*
+> **Project**: BSc szakdolgozat — kétoldalú, valós idejű vendéglátós rendelés- és készletkezelő rendszer
+> **Language**: Hungarian UI, English code/identifiers, English docs
+
+This file is the entry point for every session. Keep it under 200 lines. For details, follow the pointers in §7.
+
+---
+
+## 1. What we're building
+
+A two-sided real-time web app for a single hospitality venue. **Waiters** take orders at tables; **bartenders** see them grouped by table, prepare them, and mark items ready; **admins** manage users, products, recipes, ingredient stock, and oversee billing. Marking an item ready **atomically deducts ingredient stock** based on the product's recipe.
+
+This is a thesis project. **Architecture decisions must be defensible**, not just functional. When generating code, prefer simplicity and explicitness over cleverness.
+
+---
+
+## 2. Tech stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | React 18 + Vite + TypeScript (`strict: true`) |
+| Styling | Tailwind CSS + shadcn/ui (components copied into `src/components/ui/`) |
+| Routing | React Router v6 (role-guarded) |
+| Forms | React Hook Form + Zod (schemas shared with Cloud Functions) |
+| UI state | Zustand (only for non-Firestore state) |
+| Data | Firestore `onSnapshot` subscriptions |
+| Backend | Firebase: Auth + Firestore + Cloud Functions + Hosting |
+| Tests | Vitest + React Testing Library + Firebase Emulator Suite |
+
+Do not introduce new libraries without explicit justification. Prefer expanding existing tools.
+
+---
+
+## 3. Project structure
+
+```
+rendel-io/
+├── src/                  # React app                — see src/CLAUDE.md
+├── functions/            # Cloud Functions          — see functions/CLAUDE.md
+├── shared/               # Zod schemas & types used by both
+├── docs/                 # Detailed reference docs  — see §7
+├── firestore.rules
+├── firestore.indexes.json
+├── firebase.json
+└── CLAUDE.md             # this file
+```
+
+- **Features** live in `src/features/<name>/` and never import from each other except via `index.ts`.
+- **`shared/`** is the only place importable from both `src/` and `functions/` (path alias `@shared/*`).
+- **`docs/`** holds long-form reference; nested `CLAUDE.md` files hold tactical rules for their directory.
+
+---
+
+## 4. Domain glossary (HU ↔ EN)
+
+UI is Hungarian, code is English. Always use these mappings:
+
+| Hungarian (UI) | Code (EN) | Notes |
+|---|---|---|
+| Adminisztrátor | `admin` | role |
+| Bárpultos | `bartender` | role |
+| Pincér | `waiter` | role |
+| Asztal | `Table` | physical table |
+| Termék / Ital | `Product` | menu item (sellable) |
+| Recept / Receptúra | `Recipe` | product → ingredients mapping |
+| Alapanyag | `Ingredient` | raw stock item |
+| Készlet | `currentAmount` | stock quantity |
+| Rendelés | `Order` | session at a table |
+| Tétel | `OrderItem` | one line in an order |
+| Számla | `Bill` | closed invoice |
+| Számlabontás | bill splitting | splitting items across multiple bills |
+
+When the user says "rendelés", clarify whether they mean `Order` (the session) or `OrderItem` (a single line).
+
+---
+
+## 5. Hard rules (non-negotiable)
+
+These apply in **every** part of the codebase. Violations are bugs, not stylistic issues.
+
+### Architecture
+- **Stock deduction happens ONLY inside `completeOrderItem` Cloud Function.** No client code may decrement `Ingredient.currentAmount`. Violating this breaks the security model.
+- **Role authority is the Firebase Auth custom claim**, not a Firestore field. The `users.role` field is for display; security rules check `request.auth.token.role`.
+- **User creation happens ONLY via the `createUser` Cloud Function.** Client-side `createUserWithEmailAndPassword` would log the admin into the new user's account.
+
+### Data
+- **Money is always integer HUF.** Field name suffix: `Huf` (e.g., `priceHuf`, `totalHuf`). No floats.
+- **Recipe amounts are stored in the ingredient's `baseUnit`** (`ml`, `g`, or `piece`). UI converts cl/dl to ml before saving.
+- **Snapshot price and name on `OrderItem` at order time.** Product price changes never affect existing orders.
+- **All Firestore writes go through typed converters** with Zod parsing. Never `setDoc(ref, raw)`.
+- **Timestamps are written with `serverTimestamp()`**, never `new Date()` from the client.
+
+### Workflow
+- **Plan before non-trivial edits.** Multi-file changes, new features, refactors → plan mode first.
+- **Tests are mandatory** for billing, recipe math, and unit conversion before merging.
+- **Run against emulators in dev.** Never point the dev frontend at production Firestore.
+- **Commit before letting Claude make multi-file changes.** Git is your rollback.
+
+### Code style
+- TypeScript `strict: true`. No `any`. No enums — use `as const` objects or string literal unions.
+- Files: `kebab-case.ts` for utilities, `PascalCase.tsx` for components, `useCamelCase.ts` for hooks.
+- Imports: external → `@/...` and `@shared/...` → relative.
+- Comments explain **why**, not **what**.
+
+---
+
+## 6. The three Cloud Functions
+
+Brief contracts; full details in `functions/CLAUDE.md`.
+
+| Function | Type | Purpose |
+|---|---|---|
+| `completeOrderItem` | callable | Atomically deduct stock per recipe + mark item ready |
+| `createUser` | callable | Admin-only: create Auth user, set role claim, create `/users` doc |
+| `onIngredientUpdate` | Firestore trigger | Low-stock notification when crossing threshold (non-critical) |
+
+All sensitive writes go through these. Client-side `runTransaction` is fine for non-sensitive multi-document ops (e.g., bill splitting).
+
+---
+
+## 7. Where to find detail
+
+| Topic | Location |
+|---|---|
+| Frontend conventions (routing, state, forms, components) | `src/CLAUDE.md` *(auto-loaded in src/)* |
+| Cloud Functions conventions | `functions/CLAUDE.md` *(auto-loaded in functions/)* |
+| Full Firestore schema (all collections, fields, indexes) | `docs/FIRESTORE_SCHEMA.md` |
+| Security rules philosophy + sketch | `docs/SECURITY.md` |
+| Color palette, typography, layout, status colors | `docs/UI_DESIGN.md` |
+| Common code patterns and gotchas | `docs/PATTERNS.md` |
+| Testing strategy | `docs/TESTING.md` |
+| Development workflow (commands, deploy) | `docs/DEVELOPMENT.md` |
+| Architecture decision log | `docs/DECISIONS.md` *(append as decisions are made)* |
+
+When asked about a topic covered by a doc, **read the doc first** — don't reconstruct from memory.
+
+---
+
+*Updates: change this file only when changing project-wide rules. Tactical details go to nested `CLAUDE.md` files; reference content goes to `docs/`.*
