@@ -1,0 +1,148 @@
+import { doc } from 'firebase/firestore'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { db } from '@/lib/firebase/init'
+import type { Ingredient } from '@shared/types/firestore'
+import { saveIngredient } from '../api'
+
+const schema = z.object({
+  name: z.string().min(1, 'Név megadása kötelező').max(100),
+  baseUnit: z.enum(['ml', 'g', 'piece']),
+  lowStockThreshold: z.coerce
+    .number({ invalid_type_error: 'Érvényes számot adj meg' })
+    .nonnegative('Nem lehet negatív'),
+})
+
+type FormValues = z.infer<typeof schema>
+
+const BASE_UNIT_LABELS: Record<Ingredient['baseUnit'], string> = {
+  ml: 'ml (milliliter)',
+  g: 'g (gramm)',
+  piece: 'db (darab)',
+}
+
+interface Props {
+  ingredient?: Ingredient
+  onClose: () => void
+}
+
+export function IngredientDialog({ ingredient, onClose }: Props) {
+  const isEdit = ingredient !== undefined
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      name: ingredient?.name ?? '',
+      baseUnit: ingredient?.baseUnit ?? 'ml',
+      lowStockThreshold: ingredient?.lowStockThreshold ?? 0,
+    },
+  })
+
+  async function onSubmit(values: FormValues) {
+    const id = ingredient?.id ?? doc(db, 'ingredients').id
+    await saveIngredient({
+      id,
+      active: true,
+      currentAmount: ingredient?.currentAmount ?? 0,
+      ...values,
+    })
+    onClose()
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? 'Alapanyag szerkesztése' : 'Új alapanyag'}</DialogTitle>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Név</FormLabel>
+                  <FormControl>
+                    <Input placeholder="pl. Fehér rum" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="baseUnit"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Mértékegység</FormLabel>
+                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Válassz egységet" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {(Object.entries(BASE_UNIT_LABELS) as [Ingredient['baseUnit'], string][]).map(
+                        ([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ),
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="lowStockThreshold"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Minimális készletszint</FormLabel>
+                  <FormControl>
+                    <Input type="number" min={0} placeholder="pl. 500" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Mégse
+              </Button>
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting ? 'Mentés...' : 'Mentés'}
+              </Button>
+            </div>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}

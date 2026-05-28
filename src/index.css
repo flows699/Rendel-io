@@ -36,37 +36,42 @@
     font-size: 16px;
   }
 
-  --background: oklch(1 0 0);
+  /* Rendel.io brand: borvörös (wine red) — see docs/UI_DESIGN.md */
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(20 14% 12%);
 
-  --foreground: oklch(0.145 0 0);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(20 14% 12%);
 
-  --card: oklch(1 0 0);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(20 14% 12%);
 
-  --card-foreground: oklch(0.145 0 0);
+  --primary: hsl(348 60% 35%);
+  --primary-foreground: hsl(0 0% 98%);
 
-  --popover: oklch(1 0 0);
+  --secondary: hsl(30 8% 92%);
+  --secondary-foreground: hsl(20 14% 12%);
 
-  --popover-foreground: oklch(0.145 0 0);
+  --muted: hsl(30 8% 95%);
+  --muted-foreground: hsl(25 6% 40%);
 
-  --primary: oklch(0.205 0 0);
+  --accent: hsl(30 8% 92%);
+  --accent-foreground: hsl(20 14% 12%);
 
-  --primary-foreground: oklch(0.985 0 0);
+  --destructive: hsl(0 75% 45%);
 
-  --secondary: oklch(0.97 0 0);
+  --border: hsl(25 10% 88%);
+  --input: hsl(25 10% 88%);
+  --ring: hsl(348 60% 35%);
 
-  --secondary-foreground: oklch(0.205 0 0);
+  --success: hsl(142 55% 35%);
+  --success-foreground: hsl(0 0% 98%);
 
-  --muted: oklch(0.97 0 0);
+  --warning: hsl(35 90% 50%);
+  --warning-foreground: hsl(35 90% 15%);
 
-  --muted-foreground: oklch(0.556 0 0);
-
-  --accent-foreground: oklch(0.205 0 0);
-
-  --destructive: oklch(0.577 0.245 27.325);
-
-  --input: oklch(0.922 0 0);
-
-  --ring: oklch(0.708 0 0);
+  --info: hsl(215 70% 45%);
+  --info-foreground: hsl(0 0% 98%);
 
   --chart-1: oklch(0.87 0 0);
 
@@ -118,15 +123,7 @@
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
 }
 
 body {
@@ -197,6 +194,12 @@ code {
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -221,24 +224,30 @@ code {
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --background: hsl(20 8% 8%);
+  --foreground: hsl(30 10% 94%);
+  --card: hsl(20 8% 11%);
+  --card-foreground: hsl(30 10% 94%);
+  --popover: hsl(20 8% 11%);
+  --popover-foreground: hsl(30 10% 94%);
+  --primary: hsl(348 55% 60%);
+  --primary-foreground: hsl(0 0% 6%);
+  --secondary: hsl(20 8% 18%);
+  --secondary-foreground: hsl(30 10% 94%);
+  --muted: hsl(20 8% 18%);
+  --muted-foreground: hsl(25 6% 60%);
+  --accent: hsl(20 8% 18%);
+  --accent-foreground: hsl(30 10% 94%);
+  --destructive: hsl(0 72% 55%);
+  --border: hsl(25 10% 20%);
+  --input: hsl(25 10% 20%);
+  --ring: hsl(348 55% 60%);
+  --success: hsl(142 50% 45%);
+  --success-foreground: hsl(0 0% 6%);
+  --warning: hsl(35 90% 55%);
+  --warning-foreground: hsl(35 90% 10%);
+  --info: hsl(215 70% 55%);
+  --info-foreground: hsl(0 0% 6%);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);

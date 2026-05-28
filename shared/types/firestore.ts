@@ -1,0 +1,127 @@
+import { z } from 'zod'
+
+// Duck-typed Timestamp — accepts both firebase/firestore and firebase-admin Timestamps
+type TimestampLike = { seconds: number; nanoseconds: number }
+const TimestampSchema = z.custom<TimestampLike>(
+  (val) =>
+    val !== null &&
+    typeof val === 'object' &&
+    'seconds' in (val as object) &&
+    'nanoseconds' in (val as object),
+)
+
+export const UserSchema = z.object({
+  id: z.string(),
+  uid: z.string(),
+  email: z.string(),
+  displayName: z.string(),
+  role: z.enum(['admin', 'bartender', 'waiter']),
+  active: z.boolean(),
+  createdAt: TimestampSchema.nullable(),
+})
+export type User = z.infer<typeof UserSchema>
+
+export const TableStatusSchema = z.enum(['free', 'occupied', 'reserved'])
+export type TableStatus = z.infer<typeof TableStatusSchema>
+
+export const TableSchema = z.object({
+  id: z.string(),
+  number: z.number().int().positive(),
+  capacity: z.number().int().positive(),
+  status: TableStatusSchema,
+})
+export type Table = z.infer<typeof TableSchema>
+
+export const ProductCategorySchema = z.enum([
+  'cocktail',
+  'beer',
+  'wine',
+  'spirit',
+  'soft',
+  'coffee',
+  'other',
+])
+export type ProductCategory = z.infer<typeof ProductCategorySchema>
+
+export const ProductSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  category: ProductCategorySchema,
+  priceHuf: z.number().int().positive(),
+  active: z.boolean(),
+  imageUrl: z.string().optional(),
+})
+export type Product = z.infer<typeof ProductSchema>
+
+export const IngredientSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  baseUnit: z.enum(['ml', 'g', 'piece']),
+  currentAmount: z.number().nonnegative(),
+  lowStockThreshold: z.number().nonnegative(),
+  active: z.boolean(),
+  lowStockFlag: z.boolean().optional(),
+})
+export type Ingredient = z.infer<typeof IngredientSchema>
+
+export const RecipeIngredientSchema = z.object({
+  ingredientId: z.string(),
+  amount: z.number().positive(),
+})
+export type RecipeIngredient = z.infer<typeof RecipeIngredientSchema>
+
+export const RecipeSchema = z.object({
+  id: z.string(),
+  productId: z.string(),
+  ingredients: z.array(RecipeIngredientSchema),
+})
+export type Recipe = z.infer<typeof RecipeSchema>
+
+export const OrderStatusSchema = z.enum(['open', 'closed', 'cancelled'])
+export type OrderStatus = z.infer<typeof OrderStatusSchema>
+
+export const OrderSchema = z.object({
+  id: z.string(),
+  tableId: z.string(),
+  waiterId: z.string(),
+  status: OrderStatusSchema,
+  createdAt: TimestampSchema.nullable(),
+  updatedAt: TimestampSchema.nullable(),
+  totalHuf: z.number().int().nonnegative(),
+})
+export type Order = z.infer<typeof OrderSchema>
+
+export const OrderItemStatusSchema = z.enum([
+  'new',
+  'in_progress',
+  'ready',
+  'served',
+  'cancelled',
+])
+export type OrderItemStatus = z.infer<typeof OrderItemStatusSchema>
+
+export const OrderItemSchema = z.object({
+  id: z.string(),
+  productId: z.string(),
+  productNameSnapshot: z.string(),
+  priceHufSnapshot: z.number().int().positive(),
+  quantity: z.number().int().positive(),
+  status: OrderItemStatusSchema,
+  createdAt: TimestampSchema.nullable(),
+  completedAt: TimestampSchema.nullable().optional(),
+  completedBy: z.string().optional(),
+  billId: z.string().optional(),
+})
+export type OrderItem = z.infer<typeof OrderItemSchema>
+
+export const BillSchema = z.object({
+  id: z.string(),
+  tableId: z.string(),
+  orderId: z.string(),
+  itemIds: z.array(z.string()),
+  totalHuf: z.number().int().nonnegative(),
+  paid: z.boolean(),
+  paidAt: TimestampSchema.nullable().optional(),
+  createdAt: TimestampSchema.nullable(),
+})
+export type Bill = z.infer<typeof BillSchema>

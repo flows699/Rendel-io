@@ -1,0 +1,192 @@
+/**
+ * Integration tests for completeOrderItem Cloud Function.
+ * Requires Firebase emulators: firebase emulators:exec --only auth,firestore,functions "npm run test:integration"
+ */
+import { initializeApp } from 'firebase/app'
+import { connectAuthEmulator, getAuth, signInWithCustomToken } from 'firebase/auth'
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore'
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import * as admin from 'firebase-admin'
+
+const PROJECT_ID = 'demo-rendel-io'
+
+// ── admin SDK (bypasses rules, used for test setup) ───────────────────────────
+let adminApp: admin.app.App
+
+function initAdmin() {
+  if (admin.apps.length === 0) {
+    adminApp = admin.initializeApp({
+      projectId: PROJECT_ID,
+    })
+  } else {
+    adminApp = admin.app()
+  }
+}
+
+function adminFirestore() {
+  return adminApp.firestore()
+}
+
+// ── client SDK (respects rules, used to call functions) ───────────────────────
+const clientApp = initializeApp({ projectId: PROJECT_ID }, 'integration-test')
+const auth = getAuth(clientApp)
+const db = getFirestore(clientApp)
+const functions = getFunctions(clientApp, 'us-central1')
+
+connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+connectFirestoreEmulator(db, '127.0.0.1', 8080)
+connectFunctionsEmulator(functions, '127.0.0.1', 5001)
+
+async function signInAs(role: 'admin' | 'bartender' | 'waiter') {
+  const token = await adminApp.auth().createCustomToken('test-' + role, { role })
+  await signInWithCustomToken(auth, token)
+}
+
+async function clearEmulatorData() {
+  const batch = adminFirestore().batch()
+  const cols = ['orders', 'ingredients', 'recipes', 'products']
+  for (const col of cols) {
+    const snap = await adminFirestore().collection(col).get()
+    snap.docs.forEach((d) => batch.delete(d.ref))
+    for (const orderDoc of snap.docs) {
+      if (col === 'orders') {
+        const items = await orderDoc.ref.collection('items').get()
+        items.docs.forEach((item) => batch.delete(item.ref))
+      }
+    }
+  }
+  await batch.commit()
+}
+
+beforeAll(() => {
+  process.env['FIRESTORE_EMULATOR_HOST'] = '127.0.0.1:8080'
+  process.env['FIREBASE_AUTH_EMULATOR_HOST'] = '127.0.0.1:9099'
+  initAdmin()
+})
+
+beforeEach(clearEmulatorData)
+
+afterAll(async () => {
+  await adminApp.delete()
+})
+
+describe('completeOrderItem', () => {
+  const callFn = httpsCallable(functions, 'completeOrderItem')
+
+  async function seedHappyPath() {
+    await adminFirestore().doc('ingredients/rum').set({
+      name: 'White Rum', baseUnit: 'ml', currentAmount: 200, lowStockThreshold: 50, active: true,
+    })
+    await adminFirestore().doc('products/mojito').set({
+      name: 'Mojito', priceHuf: 1500, category: 'cocktail', active: true,
+    })
+    await adminFirestore().doc('recipes/mojito').set({
+      id: 'mojito', productId: 'mojito',
+      ingredients: [{ ingredientId: 'rum', amount: 40 }],
+    })
+    await adminFirestore().doc('orders/o1').set({
+      tableId: 't1', waiterId: 'w1', status: 'open',
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: null, totalHuf: 0,
+    })
+    await adminFirestore().doc('orders/o1/items/item1').set({
+      productId: 'mojito', productNameSnapshot: 'Mojito',
+      priceHufSnapshot: 1500, quantity: 2, status: 'new', createdAt: null,
+    })
+  }
+
+  it('happy path — deducts stock and marks item ready', async () => {
+    await seedHappyPath()
+    await signInAs('bartender')
+
+    const result = await callFn({ orderId: 'o1', itemId: 'item1' })
+    expect((result.data as { success: boolean }).success).toBe(true)
+
+    const itemSnap = await getDoc(doc(db, 'orders/o1/items/item1'))
+    expect(itemSnap.data()?.status).toBe('ready')
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    // 40ml × 2 = 80ml deducted from 200ml
+    expect(rumSnap.data()?.currentAmount).toBe(120)
+  })
+
+  it('wrong role — waiter gets permission-denied', async () => {
+    await seedHappyPath()
+    await signInAs('waiter')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/permission-denied',
+    })
+  })
+
+  it('insufficient stock — throws INSUFFICIENT_STOCK with ingredient name', async () => {
+    await adminFirestore().doc('ingredients/rum').set({
+      name: 'White Rum', baseUnit: 'ml', currentAmount: 30, lowStockThreshold: 50, active: true,
+    })
+    await adminFirestore().doc('products/mojito').set({
+      name: 'Mojito', priceHuf: 1500, category: 'cocktail', active: true,
+    })
+    await adminFirestore().doc('recipes/mojito').set({
+      id: 'mojito', productId: 'mojito',
+      ingredients: [{ ingredientId: 'rum', amount: 40 }],
+    })
+    await adminFirestore().doc('orders/o1').set({
+      tableId: 't1', waiterId: 'w1', status: 'open', totalHuf: 0, createdAt: null, updatedAt: null,
+    })
+    await adminFirestore().doc('orders/o1/items/item1').set({
+      productId: 'mojito', productNameSnapshot: 'Mojito',
+      priceHufSnapshot: 1500, quantity: 1, status: 'new', createdAt: null,
+    })
+    await signInAs('bartender')
+
+    try {
+      await callFn({ orderId: 'o1', itemId: 'item1' })
+      expect.fail('should have thrown')
+    } catch (err: unknown) {
+      const e = err as { code: string; details?: { ingredientNames?: string[] } }
+      expect(e.code).toBe('functions/failed-precondition')
+      expect(e.details?.ingredientNames).toContain('White Rum')
+    }
+  })
+
+  it('concurrent calls — stock never goes negative', async () => {
+    await adminFirestore().doc('ingredients/rum').set({
+      name: 'White Rum', baseUnit: 'ml', currentAmount: 40, lowStockThreshold: 0, active: true,
+    })
+    await adminFirestore().doc('products/mojito').set({
+      name: 'Mojito', priceHuf: 1500, category: 'cocktail', active: true,
+    })
+    await adminFirestore().doc('recipes/mojito').set({
+      id: 'mojito', productId: 'mojito',
+      ingredients: [{ ingredientId: 'rum', amount: 40 }],
+    })
+    await adminFirestore().doc('orders/o1').set({
+      tableId: 't1', waiterId: 'w1', status: 'open', totalHuf: 0, createdAt: null, updatedAt: null,
+    })
+    await adminFirestore().doc('orders/o1/items/item1').set({
+      productId: 'mojito', productNameSnapshot: 'Mojito',
+      priceHufSnapshot: 1500, quantity: 1, status: 'new', createdAt: null,
+    })
+    await adminFirestore().doc('orders/o1/items/item2').set({
+      productId: 'mojito', productNameSnapshot: 'Mojito',
+      priceHufSnapshot: 1500, quantity: 1, status: 'new', createdAt: null,
+    })
+    await signInAs('bartender')
+
+    // Race two concurrent completions — exactly one must succeed, one must fail
+    const results = await Promise.allSettled([
+      callFn({ orderId: 'o1', itemId: 'item1' }),
+      callFn({ orderId: 'o1', itemId: 'item2' }),
+    ])
+
+    const succeeded = results.filter((r) => r.status === 'fulfilled').length
+    const failed = results.filter((r) => r.status === 'rejected').length
+    expect(succeeded + failed).toBe(2)
+    // At least one must succeed; the other may fail with insufficient stock
+    expect(succeeded).toBeGreaterThanOrEqual(1)
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBeGreaterThanOrEqual(0)
+  })
+})
