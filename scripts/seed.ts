@@ -14,7 +14,7 @@ const db = getFirestore(app)
 
 const USERS = [
   { email: 'admin@rendel.io', password: 'Admin123#', displayName: 'Adminisztrátor', role: 'admin' },
-  { email: 'barman@rendel.io', password: 'Barman123#', displayName: 'Bár Béla', role: 'bartender' },
+  { email: 'barpultos@rendel.io', password: 'Barman123#', displayName: 'Bárpultos Béla', role: 'bartender' },
   { email: 'pincer@rendel.io', password: 'Pincer123#', displayName: 'Pincér Péter', role: 'waiter' },
 ] as const
 

@@ -217,11 +217,11 @@ Ez a projekt **legkritikusabb mérföldköve** — itt fut a főbiztonság Cloud
 
 **Cél:** éles Firebase projekten fut, demózható.
 
-- [ ] Firebase projekt létrehozása a console-ban (ha eddig csak emulátorral ment)
-- [ ] `.env.local` → production Firebase config
-- [ ] Firestore security rules és indexes deploy: `firebase deploy --only firestore`
-- [ ] Functions deploy: `firebase deploy --only functions`
-- [ ] Hosting deploy: `npm run build && firebase deploy --only hosting`
+- [x] Firebase projekt létrehozása a console-ban (ha eddig csak emulátorral ment)
+- [x] `.env.local` → production Firebase config
+- [x] Firestore security rules és indexes deploy: `firebase deploy --only firestore`
+- [x] Functions deploy: `firebase deploy --only functions`
+- [x] Hosting deploy: `npm run build && firebase deploy --only hosting`
 - [ ] Éles adatbázis feltöltése kezdeti adatokkal (admin user, pár termék/alapanyag)
 - [ ] Végig smoke test: admin → pincér → bárpultos → számlázás flow
 - [ ] `docs/DECISIONS.md` naprakész (minden fontosabb döntés dokumentálva)

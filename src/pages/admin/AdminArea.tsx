@@ -15,23 +15,30 @@ const NAV_ITEMS = [
 
 export function AdminArea() {
   return (
-    <div className="flex min-h-screen">
-      <aside className="flex w-56 flex-col gap-1 border-r bg-card p-4">
-        <p className="mb-4 text-lg font-semibold text-primary">Rendel.io</p>
-        {NAV_ITEMS.map(({ to, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              cn(
-                'rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent',
-                isActive ? 'bg-accent font-medium' : 'text-muted-foreground',
-              )
-            }
-          >
-            {label}
-          </NavLink>
-        ))}
+    <div className="flex min-h-screen bg-muted/30">
+      <aside className="flex w-60 flex-col gap-1 border-r bg-card p-4 shadow-sm">
+        <div className="mb-6 px-3">
+          <p className="text-xl font-bold text-primary tracking-tight">Rendel.io</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Adminisztráció</p>
+        </div>
+        <nav className="flex flex-col gap-1">
+          {NAV_ITEMS.map(({ to, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                cn(
+                  'rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                )
+              }
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
         <div className="mt-auto">
           <LogoutButton />
         </div>

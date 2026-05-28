@@ -8,7 +8,7 @@
     "lint": "eslint --ext .js,.ts ."
   },
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "lib/index.js",
   "dependencies": {
@@ -17,7 +17,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^22.19.19",
     "typescript": "~5.6.0"
   }
 }
