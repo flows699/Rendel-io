@@ -1,6 +1,7 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { LogoutButton } from '@/features/auth'
 import { cn } from '@/lib/utils'
+import { BillsPage } from './BillsPage'
 import { DashboardPage } from './DashboardPage'
 import { IngredientsPage } from './IngredientsPage'
 import { ProductsPage } from './ProductsPage'
@@ -11,6 +12,7 @@ const NAV_ITEMS = [
   { to: 'users', label: 'Felhasználók' },
   { to: 'products', label: 'Termékek' },
   { to: 'ingredients', label: 'Alapanyagok' },
+  { to: 'bills', label: 'Számlák' },
 ]
 
 export function AdminArea() {
@@ -50,6 +52,7 @@ export function AdminArea() {
           <Route path="users" element={<UsersPage />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="ingredients" element={<IngredientsPage />} />
+          <Route path="bills" element={<BillsPage />} />
         </Routes>
       </main>
     </div>

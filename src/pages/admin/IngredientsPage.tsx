@@ -12,6 +12,26 @@ const UNIT_LABELS: Record<Ingredient['baseUnit'], string> = {
   piece: 'db',
 }
 
+type StockStatus = 'critical' | 'low' | 'ok'
+
+function getStockStatus(ing: Ingredient): StockStatus {
+  if (ing.currentAmount === 0) return 'critical'
+  if (ing.currentAmount < ing.lowStockThreshold) return 'low'
+  return 'ok'
+}
+
+const STATUS_ROW_CLASS: Record<StockStatus, string> = {
+  critical: 'bg-destructive/5',
+  low: 'bg-warning/5',
+  ok: '',
+}
+
+const STATUS_AMOUNT_CLASS: Record<StockStatus, string> = {
+  critical: 'text-destructive font-semibold',
+  low: 'text-warning font-semibold',
+  ok: '',
+}
+
 export function IngredientsPage() {
   const { ingredients, loading } = useIngredients()
   const [dialogIngredient, setDialogIngredient] = useState<Ingredient | null | undefined>(undefined)
@@ -61,18 +81,26 @@ export function IngredientsPage() {
                 </tr>
               ) : (
                 ingredients.map((ing) => {
-                  const isLow = ing.currentAmount < ing.lowStockThreshold
+                  const status = getStockStatus(ing)
                   return (
-                    <tr key={ing.id} className="border-b last:border-0 hover:bg-muted/30">
+                    <tr key={ing.id} className={`border-b last:border-0 hover:bg-muted/30 ${STATUS_ROW_CLASS[status]}`}>
                       <td className="px-4 py-3 font-medium">{ing.name}</td>
                       <td className="px-4 py-3">{UNIT_LABELS[ing.baseUnit]}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{ing.currentAmount}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{ing.lowStockThreshold}</td>
+                      <td className={`px-4 py-3 text-right tabular-nums ${STATUS_AMOUNT_CLASS[status]}`}>
+                        {ing.currentAmount} {UNIT_LABELS[ing.baseUnit]}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                        {ing.lowStockThreshold} {UNIT_LABELS[ing.baseUnit]}
+                      </td>
                       <td className="px-4 py-3">
-                        {isLow ? (
-                          <Badge variant="destructive">Alacsony</Badge>
-                        ) : (
-                          <Badge variant="outline">OK</Badge>
+                        {status === 'critical' && (
+                          <Badge variant="destructive">Kifogyott</Badge>
+                        )}
+                        {status === 'low' && (
+                          <Badge variant="outline" className="border-warning/50 bg-warning/15 text-warning-foreground">Alacsony</Badge>
+                        )}
+                        {status === 'ok' && (
+                          <Badge variant="outline" className="border-success/50 bg-success/10 text-success">Megfelelő</Badge>
                         )}
                       </td>
                       <td className="px-4 py-3">
