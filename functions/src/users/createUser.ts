@@ -1,6 +1,6 @@
 import * as admin from 'firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
-import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import { onCall, HttpsError } from 'firebase-functions/v1/https'
 import { z } from 'zod'
 
 const CreateUserInput = z.object({
@@ -10,15 +10,15 @@ const CreateUserInput = z.object({
   role: z.enum(['admin', 'bartender', 'waiter']),
 })
 
-export const createUser = onCall(async (request) => {
-  if (!request.auth) {
+export const createUser = onCall(async (data, context) => {
+  if (!context.auth) {
     throw new HttpsError('unauthenticated', 'Bejelentkezés szükséges')
   }
-  if (request.auth.token['role'] !== 'admin') {
+  if (context.auth.token['role'] !== 'admin') {
     throw new HttpsError('permission-denied', 'Csak adminisztrátor hívhatja meg')
   }
 
-  const parsed = CreateUserInput.safeParse(request.data)
+  const parsed = CreateUserInput.safeParse(data)
   if (!parsed.success) {
     throw new HttpsError('invalid-argument', parsed.error.message)
   }

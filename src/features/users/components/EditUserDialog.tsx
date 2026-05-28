@@ -32,8 +32,8 @@ const schema = z.object({
   displayName: z.string().min(1, 'Név megadása kötelező').max(100),
   email: z.string().email('Érvénytelen e-mail cím'),
   password: z.union([z.string().min(8, 'Jelszó minimum 8 karakter'), z.literal('')]),
-  role: z.enum(['admin', 'bartender', 'waiter'], {
-    required_error: 'Szerepkör kiválasztása kötelező',
+  role: z.enum(['admin', 'bartender', 'waiter'] as const, {
+    error: 'Szerepkör kiválasztása kötelező',
   }),
 })
 

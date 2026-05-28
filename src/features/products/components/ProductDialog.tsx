@@ -1,5 +1,5 @@
 import { doc } from 'firebase/firestore'
-import { useForm } from 'react-hook-form'
+import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -33,7 +33,7 @@ const schema = z.object({
   name: z.string().min(1, 'Név megadása kötelező').max(100),
   category: ProductCategorySchema,
   priceHuf: z.coerce
-    .number({ invalid_type_error: 'Érvényes egész számot adj meg' })
+    .number({ error: 'Érvényes egész számot adj meg' })
     .int('Csak egész szám lehet')
     .positive('Az ár pozitív kell legyen'),
 })
@@ -58,7 +58,7 @@ interface Props {
 export function ProductDialog({ product, onClose }: Props) {
   const isEdit = product !== undefined
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: {
       name: product?.name ?? '',
       category: product?.category ?? 'cocktail',

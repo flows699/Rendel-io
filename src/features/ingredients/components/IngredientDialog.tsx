@@ -1,5 +1,5 @@
 import { doc } from 'firebase/firestore'
-import { useForm } from 'react-hook-form'
+import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -33,7 +33,7 @@ const schema = z.object({
   name: z.string().min(1, 'Név megadása kötelező').max(100),
   baseUnit: z.enum(['ml', 'g', 'piece']),
   lowStockThreshold: z.coerce
-    .number({ invalid_type_error: 'Érvényes számot adj meg' })
+    .number({ error: 'Érvényes számot adj meg' })
     .nonnegative('Nem lehet negatív'),
 })
 
@@ -53,7 +53,7 @@ interface Props {
 export function IngredientDialog({ ingredient, onClose }: Props) {
   const isEdit = ingredient !== undefined
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: {
       name: ingredient?.name ?? '',
       baseUnit: ingredient?.baseUnit ?? 'ml',

@@ -1,6 +1,6 @@
 import * as admin from 'firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
-import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import { onCall, HttpsError } from 'firebase-functions/v1/https'
 import { z } from 'zod'
 
 const Input = z.object({
@@ -8,20 +8,20 @@ const Input = z.object({
   itemId: z.string().min(1),
 })
 
-export const completeOrderItem = onCall(async (request) => {
-  if (!request.auth) {
+export const completeOrderItem = onCall(async (data, context) => {
+  if (!context.auth) {
     throw new HttpsError('unauthenticated', 'Bejelentkezés szükséges')
   }
-  if (request.auth.token['role'] !== 'bartender') {
+  if (context.auth.token['role'] !== 'bartender') {
     throw new HttpsError('permission-denied', 'Csak bárpultos hívhatja meg')
   }
 
-  const parsed = Input.safeParse(request.data)
+  const parsed = Input.safeParse(data)
   if (!parsed.success) {
     throw new HttpsError('invalid-argument', parsed.error.message)
   }
   const { orderId, itemId } = parsed.data
-  const completedBy = request.auth.uid
+  const completedBy = context.auth.uid
 
   const firestore = admin.firestore()
 

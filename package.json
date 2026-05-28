@@ -11,6 +11,7 @@
     "emulators": "firebase emulators:start --import=./emulator-data --export-on-exit",
     "functions:build": "cd functions && npm run build",
     "seed": "FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 FIRESTORE_EMULATOR_HOST=localhost:8080 tsx scripts/seed.ts",
+    "seed:prod": "tsx scripts/seed.ts",
     "test": "vitest run",
     "test:rules": "vitest run --config vitest.rules.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
