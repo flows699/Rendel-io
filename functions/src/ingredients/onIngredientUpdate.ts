@@ -1,12 +1,13 @@
 import { FieldValue } from 'firebase-admin/firestore'
-import { document } from 'firebase-functions/v1/firestore'
+import { onDocumentUpdated } from 'firebase-functions/v2/firestore'
 
-export const onIngredientUpdate = document('ingredients/{ingredientId}')
-  .onUpdate(async (change) => {
-    const before = change.before.data() as
+export const onIngredientUpdate = onDocumentUpdated(
+  'ingredients/{ingredientId}',
+  async (event) => {
+    const before = event.data?.before.data() as
       | { currentAmount: number; lowStockThreshold: number }
       | undefined
-    const after = change.after.data() as
+    const after = event.data?.after.data() as
       | { currentAmount: number; lowStockThreshold: number; lowStockFlag?: boolean }
       | undefined
 
@@ -17,8 +18,9 @@ export const onIngredientUpdate = document('ingredients/{ingredientId}')
 
     if (wasLow === isNowLow) return null
 
-    return change.after.ref.update({
+    return event.data?.after.ref.update({
       lowStockFlag: isNowLow,
       lowStockFlagUpdatedAt: FieldValue.serverTimestamp(),
     })
-  })
+  },
+)

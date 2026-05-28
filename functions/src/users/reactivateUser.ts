@@ -1,20 +1,20 @@
 import * as admin from 'firebase-admin'
-import { onCall, HttpsError } from 'firebase-functions/v1/https'
+import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { z } from 'zod'
 
 const ReactivateUserInput = z.object({
   uid: z.string().min(1),
 })
 
-export const reactivateUser = onCall(async (data, context) => {
-  if (!context.auth) {
+export const reactivateUser = onCall(async (request) => {
+  if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Bejelentkezés szükséges')
   }
-  if (context.auth.token['role'] !== 'admin') {
+  if (request.auth.token['role'] !== 'admin') {
     throw new HttpsError('permission-denied', 'Csak adminisztrátor hívhatja meg')
   }
 
-  const parsed = ReactivateUserInput.safeParse(data)
+  const parsed = ReactivateUserInput.safeParse(request.data)
   if (!parsed.success) {
     throw new HttpsError('invalid-argument', parsed.error.message)
   }

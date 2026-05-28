@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin'
-import { onCall, HttpsError } from 'firebase-functions/v1/https'
+import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { z } from 'zod'
 
 const UpdateUserInput = z.object({
@@ -10,15 +10,15 @@ const UpdateUserInput = z.object({
   password: z.string().min(8).optional(),
 })
 
-export const updateUser = onCall(async (data, context) => {
-  if (!context.auth) {
+export const updateUser = onCall(async (request) => {
+  if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Bejelentkezés szükséges')
   }
-  if (context.auth.token['role'] !== 'admin') {
+  if (request.auth.token['role'] !== 'admin') {
     throw new HttpsError('permission-denied', 'Csak adminisztrátor hívhatja meg')
   }
 
-  const parsed = UpdateUserInput.safeParse(data)
+  const parsed = UpdateUserInput.safeParse(request.data)
   if (!parsed.success) {
     throw new HttpsError('invalid-argument', parsed.error.message)
   }
