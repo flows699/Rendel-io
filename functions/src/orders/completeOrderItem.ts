@@ -12,8 +12,9 @@ export const completeOrderItem = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Bejelentkezés szükséges')
   }
-  if (request.auth.token['role'] !== 'bartender') {
-    throw new HttpsError('permission-denied', 'Csak bárpultos hívhatja meg')
+  const callerRole = request.auth.token['role']
+  if (callerRole !== 'bartender' && callerRole !== 'admin') {
+    throw new HttpsError('permission-denied', 'Csak bárpultos vagy admin hívhatja meg')
   }
 
   const parsed = Input.safeParse(request.data)

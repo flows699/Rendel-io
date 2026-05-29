@@ -43,6 +43,13 @@ service cloud.firestore {
       allow write: if isRole('admin');
     }
 
+    // collectionGroup('items') queries (used by the bartender/admin Kanban board)
+    // Nested match rules do not cover collectionGroup queries; a recursive wildcard
+    // rule is required in addition to the subcollection rule below.
+    match /{path=**}/items/{itemId} {
+      allow read: if isSignedIn();
+    }
+
     // /orders + /orders/{id}/items
     match /orders/{orderId} {
       allow read:   if isSignedIn();
@@ -74,8 +81,9 @@ service cloud.firestore {
           resource.data.status in ['served'] &&
           request.resource.data.diff(resource.data).affectedKeys() == ['billId'].toSet()
         ) || (
-          // Bartender moves item to in_progress
-          isRole('bartender') &&
+          // Bartender/admin moves item to in_progress
+          // Admin gets this right for dev/ops override (see DECISIONS.md)
+          isOneOf(['bartender', 'admin']) &&
           resource.data.status == 'new' &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
           request.resource.data.status == 'in_progress'

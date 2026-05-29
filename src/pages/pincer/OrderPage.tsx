@@ -61,7 +61,7 @@ function CartItem({
   return (
     <div
       className={cn(
-        'flex items-start gap-2 border-b py-2 last:border-0',
+        'flex items-center gap-2 border-b py-2 last:border-0',
         item.status === 'ready' && 'bg-green-50 dark:bg-green-950/20',
       )}
     >
@@ -116,7 +116,7 @@ function CartItem({
       {canServe && (
         <Button
           size="sm"
-          className="h-8 shrink-0 bg-green-600 hover:bg-green-700 text-white"
+          className="h-7 shrink-0 bg-green-600 hover:bg-green-700 text-white"
           onClick={() =>
             serveOrderItem(orderId, item.id).catch(() =>
               toast.error('Hiba a kiszolgálás rögzítésekor'),

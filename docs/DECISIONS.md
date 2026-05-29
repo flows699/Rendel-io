@@ -6,6 +6,13 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-05-29 — Admin can operate the bar Kanban (completeOrderItem + in_progress)
+**Context**: Development and ops oversight require an admin to mark order items ready (triggering stock deduction) without needing a separate bartender account. The `completeOrderItem` Cloud Function previously restricted callers to `bartender` only.
+**Decision**: Allow `admin` role in `completeOrderItem` alongside `bartender`. Grant admin the `new → in_progress` Firestore rule on order items (the same transition bartenders have). Admins still cannot set `status = 'ready'` directly via Firestore — the Cloud Function remains the only path for that, keeping stock deduction atomic and auditable. A new `BarPage` in AdminArea reuses the existing `KanbanBoard` component unchanged.
+**Alternatives considered**: Separate admin-only Cloud Function for `completeOrderItem` — rejected (unnecessary duplication). Giving admin the direct `→ ready` Firestore rule — rejected (would bypass stock deduction and break the CLAUDE.md hard rule).
+
+---
+
 ### 2026-05-29 — Admin has full operational order authority
 **Context**: The admin area includes a floor plan with the same action menu as the waiter view, including "Új rendelés" / "Rendelés megnyitása". However `firestore.rules` only permitted `waiter` to create orders and order-items, so the button silently failed (permission denied → error toast → no navigation).
 **Decision**: Grant `admin` the same operational order permissions as `waiter`: create orders, create order-items, edit new items (quantity/cancel), and mark ready items as served. The ownership check on `waiterId == request.auth.uid` is preserved — the admin's own uid is stored as `waiterId`. The rule is expressed as `isOneOf(['waiter', 'admin'])` using the existing helper.

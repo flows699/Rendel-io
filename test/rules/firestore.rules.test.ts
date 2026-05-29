@@ -287,6 +287,24 @@ describe('/orders/{id}/items', () => {
     )
   })
 
+  it('admin can move item to in_progress (ops override)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/item4').set({ status: 'new' })
+    })
+    await assertSucceeds(
+      ctx('admin').firestore().doc('orders/o1/items/item4').update({ status: 'in_progress' }),
+    )
+  })
+
+  it('admin cannot directly set status to ready (must use Cloud Function)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/item5').set({ status: 'new' })
+    })
+    await assertFails(
+      ctx('admin').firestore().doc('orders/o1/items/item5').update({ status: 'ready' }),
+    )
+  })
+
   it('waiter can mark ready item as served', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('orders/o1/items/item3').set({ status: 'ready' })
@@ -294,6 +312,24 @@ describe('/orders/{id}/items', () => {
     await assertSucceeds(
       ctx('waiter').firestore().doc('orders/o1/items/item3').update({ status: 'served' }),
     )
+  })
+})
+
+// ── collectionGroup('items') — Kanban board query ────────────────────────────
+
+describe("collectionGroup('items')", () => {
+  it('all signed-in roles can query items across orders', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/item1').set({ status: 'new' })
+    })
+    const q = ctx('admin').firestore().collectionGroup('items')
+    await assertSucceeds(q.get())
+    await assertSucceeds(ctx('bartender').firestore().collectionGroup('items').get())
+    await assertSucceeds(ctx('waiter').firestore().collectionGroup('items').get())
+  })
+
+  it('anon cannot query collectionGroup items', async () => {
+    await assertFails(anon().firestore().collectionGroup('items').get())
   })
 })
 

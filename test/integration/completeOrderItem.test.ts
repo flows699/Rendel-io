@@ -120,6 +120,21 @@ describe('completeOrderItem', () => {
     })
   })
 
+  it('admin can complete an item (deducts stock, marks ready)', async () => {
+    await seedHappyPath()
+    await signInAs('admin')
+
+    const result = await callFn({ orderId: 'o1', itemId: 'item1' })
+    expect((result.data as { success: boolean }).success).toBe(true)
+
+    const itemSnap = await getDoc(doc(db, 'orders/o1/items/item1'))
+    expect(itemSnap.data()?.status).toBe('ready')
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    // 40ml × 2 = 80ml deducted from 200ml
+    expect(rumSnap.data()?.currentAmount).toBe(120)
+  })
+
   it('insufficient stock — throws INSUFFICIENT_STOCK with ingredient name', async () => {
     await adminFirestore().doc('ingredients/rum').set({
       name: 'White Rum', baseUnit: 'ml', currentAmount: 30, lowStockThreshold: 50, active: true,
