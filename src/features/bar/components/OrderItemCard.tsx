@@ -30,7 +30,7 @@ export function OrderItemCard({ item, onMoveToInProgress, onComplete }: Props) {
           className="h-9 w-full"
           onClick={() => onMoveToInProgress(item)}
         >
-          Folyamatba →
+          Folyamatban →
         </Button>
       )}
       {onComplete && (

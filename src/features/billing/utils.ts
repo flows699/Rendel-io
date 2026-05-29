@@ -15,3 +15,107 @@ export function filterUnassignedItems(items: OrderItem[]): OrderItem[] {
 export function isAllBillsPaid(bills: Bill[], unassignedItems: OrderItem[]): boolean {
   return bills.length > 0 && unassignedItems.length === 0 && bills.every((b) => b.paid)
 }
+
+// ----- Period aggregation -----
+
+export type BillPeriod = 'day' | 'week' | 'month'
+
+export interface PeriodSummary {
+  /** Sortable key: 'YYYY-MM-DD' | 'YYYY-Www' | 'YYYY-MM' */
+  key: string
+  /** Hungarian display label */
+  label: string
+  /** Number of paid bills in this period */
+  count: number
+  /** Total revenue from paid bills */
+  totalHuf: number
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+interface ISOWeekInfo {
+  year: number
+  week: number
+  monday: Date
+}
+
+/**
+ * Calculates ISO week info for a local date.
+ * ISO weeks start on Monday; week 1 contains January 4th.
+ */
+function getISOWeekInfo(date: Date): ISOWeekInfo {
+  // Monday=0 … Sunday=6
+  const dayOfWeek = (date.getDay() + 6) % 7
+  const monday = new Date(date)
+  monday.setDate(date.getDate() - dayOfWeek)
+  monday.setHours(0, 0, 0, 0)
+  // The Thursday of this week determines the ISO year
+  const thursday = new Date(monday)
+  thursday.setDate(monday.getDate() + 3)
+  const isoYear = thursday.getFullYear()
+  // Monday of ISO week 1: the week that contains Jan 4 of the ISO year
+  const jan4 = new Date(isoYear, 0, 4)
+  const week1Monday = new Date(jan4)
+  week1Monday.setDate(jan4.getDate() - (jan4.getDay() + 6) % 7)
+  week1Monday.setHours(0, 0, 0, 0)
+  const weekNum =
+    Math.round((monday.getTime() - week1Monday.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1
+  return { year: isoYear, week: weekNum, monday }
+}
+
+/** Returns a stable, sortable bucket key for a local date and the given period. */
+export function periodKey(date: Date, period: BillPeriod): string {
+  if (period === 'day') {
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+  }
+  if (period === 'week') {
+    const { year, week } = getISOWeekInfo(date)
+    return `${year}-W${pad2(week)}`
+  }
+  // month
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`
+}
+
+const huFmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('hu-HU', opts)
+
+/** Returns a human-readable Hungarian label for the period that contains the given date. */
+export function periodLabel(date: Date, period: BillPeriod): string {
+  if (period === 'day') {
+    return huFmt({ year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(date)
+  }
+  if (period === 'week') {
+    const { year, week, monday } = getISOWeekInfo(date)
+    const sunday = new Date(monday)
+    sunday.setDate(monday.getDate() + 6)
+    const dayFmt = huFmt({ month: 'short', day: 'numeric' })
+    return `${year}. ${week}. hét (${dayFmt.format(monday)} – ${dayFmt.format(sunday)})`
+  }
+  // month
+  return huFmt({ year: 'numeric', month: 'long' }).format(date)
+}
+
+/**
+ * Groups paid bills by the given period and returns summaries sorted newest-first.
+ * Bills with `createdAt == null` (pending serverTimestamp) are skipped.
+ */
+export function aggregateBillsByPeriod(bills: Bill[], period: BillPeriod): PeriodSummary[] {
+  const map = new Map<string, PeriodSummary>()
+
+  for (const bill of bills) {
+    if (!bill.paid || bill.createdAt == null) continue
+    const date = bill.createdAt.toDate()
+    const key = periodKey(date, period)
+    const existing = map.get(key)
+    if (existing) {
+      existing.count++
+      existing.totalHuf += bill.totalHuf
+    } else {
+      map.set(key, { key, label: periodLabel(date, period), count: 1, totalHuf: bill.totalHuf })
+    }
+  }
+
+  // Descending by key (lexicographic = chronological for YYYY-MM-DD / YYYY-Www / YYYY-MM)
+  return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key))
+}
