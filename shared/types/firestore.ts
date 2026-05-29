@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
-// Duck-typed Timestamp — accepts both firebase/firestore and firebase-admin Timestamps
-type TimestampLike = { seconds: number; nanoseconds: number }
+// Duck-typed Timestamp — accepts both firebase/firestore and firebase-admin Timestamps.
+// Includes toDate() so callers can format timestamps without casting.
+type TimestampLike = { seconds: number; nanoseconds: number; toDate(): Date }
 const TimestampSchema = z.custom<TimestampLike>(
   (val) =>
     val !== null &&
@@ -24,11 +25,29 @@ export type User = z.infer<typeof UserSchema>
 export const TableStatusSchema = z.enum(['free', 'occupied', 'reserved'])
 export type TableStatus = z.infer<typeof TableStatusSchema>
 
+export const TableShapeSchema = z.enum(['rect', 'circle'])
+export type TableShape = z.infer<typeof TableShapeSchema>
+
+// reservation.time is a user-chosen domain timestamp (Timestamp.fromDate), not an audit field
+export const ReservationSchema = z.object({
+  guestName: z.string().min(1),
+  time: TimestampSchema,
+  phone: z.string().optional(),
+})
+export type Reservation = z.infer<typeof ReservationSchema>
+
 export const TableSchema = z.object({
   id: z.string(),
   number: z.number().int().positive(),
   capacity: z.number().int().positive(),
   status: TableStatusSchema,
+  // floor plan geometry — px in logical 1000×700 canvas
+  x: z.number().optional(),
+  y: z.number().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  shape: TableShapeSchema.optional(),
+  reservation: ReservationSchema.nullable().optional(),
 })
 export type Table = z.infer<typeof TableSchema>
 

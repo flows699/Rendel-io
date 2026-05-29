@@ -53,16 +53,19 @@ async function seedUsers(): Promise<Record<string, string>> {
 // Tables
 // ---------------------------------------------------------------------------
 
+// Floor plan geometry: logical 1000×700 canvas (px).
+// shape defaults to 'rect' in the UI if omitted, but we set it explicitly here.
 const TABLES = [
-  { id: 'table-1', number: 1, capacity: 2, status: 'occupied' },
-  { id: 'table-2', number: 2, capacity: 2, status: 'free' },
-  { id: 'table-3', number: 3, capacity: 4, status: 'occupied' },
-  { id: 'table-4', number: 4, capacity: 4, status: 'free' },
-  { id: 'table-5', number: 5, capacity: 4, status: 'occupied' },
-  { id: 'table-6', number: 6, capacity: 6, status: 'reserved' },
-  { id: 'table-7', number: 7, capacity: 6, status: 'free' },
-  { id: 'table-8', number: 8, capacity: 8, status: 'free' },
-] as const
+  { id: 'table-1', number: 1, capacity: 2, status: 'occupied', shape: 'rect',   x: 30,  y: 30,  width: 90,  height: 90  },
+  { id: 'table-2', number: 2, capacity: 2, status: 'free',     shape: 'circle', x: 160, y: 30,  width: 90,  height: 90  },
+  { id: 'table-3', number: 3, capacity: 4, status: 'occupied', shape: 'rect',   x: 290, y: 30,  width: 110, height: 90  },
+  { id: 'table-4', number: 4, capacity: 4, status: 'free',     shape: 'rect',   x: 440, y: 30,  width: 110, height: 90  },
+  { id: 'table-5', number: 5, capacity: 4, status: 'occupied', shape: 'circle', x: 590, y: 30,  width: 100, height: 100 },
+  { id: 'table-6', number: 6, capacity: 6, status: 'reserved', shape: 'rect',   x: 30,  y: 180, width: 130, height: 100,
+    reservation: { guestName: 'Kovács Péter', time: Timestamp.fromDate(new Date('2026-05-29T19:00:00')), phone: '+36 30 123 4567' } },
+  { id: 'table-7', number: 7, capacity: 6, status: 'free',     shape: 'rect',   x: 200, y: 180, width: 130, height: 100 },
+  { id: 'table-8', number: 8, capacity: 8, status: 'free',     shape: 'rect',   x: 370, y: 180, width: 150, height: 110 },
+]
 
 async function seedTables() {
   for (const t of TABLES) {

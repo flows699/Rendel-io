@@ -1,14 +1,17 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { LogoutButton } from '@/features/auth'
 import { cn } from '@/lib/utils'
+import { OrderPage } from '@/pages/pincer/OrderPage'
 import { BillsPage } from './BillsPage'
 import { DashboardPage } from './DashboardPage'
 import { IngredientsPage } from './IngredientsPage'
 import { ProductsPage } from './ProductsPage'
+import { TablesPage } from './TablesPage'
 import { UsersPage } from './UsersPage'
 
 const NAV_ITEMS = [
   { to: 'dashboard', label: 'Áttekintés' },
+  { to: 'tables', label: 'Asztalok' },
   { to: 'users', label: 'Felhasználók' },
   { to: 'products', label: 'Termékek' },
   { to: 'ingredients', label: 'Alapanyagok' },
@@ -50,6 +53,8 @@ export function AdminArea() {
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="users" element={<UsersPage />} />
+          <Route path="tables" element={<TablesPage />} />
+          <Route path="tables/:tableId/order/:orderId" element={<OrderPage />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="ingredients" element={<IngredientsPage />} />
           <Route path="bills" element={<BillsPage />} />

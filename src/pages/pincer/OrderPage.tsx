@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BillingDialog } from '@/features/billing'
 import {
@@ -184,6 +184,10 @@ export function OrderPage() {
     orderId: string
   }>()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // Derive the correct tables path from the current URL so admin and waiter
+  // both return to their own tables page after closing the order
+  const tablesPath = pathname.startsWith('/admin') ? '/admin/tables' : '/pincer/tables'
   const [billingOpen, setBillingOpen] = useState(false)
   const { products, loading: productsLoading } = useProducts()
   const { items } = useOrderItems(orderId ?? null)
@@ -289,7 +293,7 @@ export function OrderPage() {
           <Button
             variant="ghost"
             className="w-full text-muted-foreground"
-            onClick={() => navigate('/pincer/tables')}
+            onClick={() => navigate(tablesPath)}
           >
             ← Vissza az asztalokhoz
           </Button>
@@ -304,7 +308,7 @@ export function OrderPage() {
             servedItems={servedItems}
             onOrderClosed={() => {
               setBillingOpen(false)
-              navigate('/pincer/tables')
+              navigate(tablesPath)
             }}
           />
         )}

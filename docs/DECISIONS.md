@@ -6,6 +6,27 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-05-29 — Floor plan: geometry stored on Table document, logical canvas
+**Context**: Admin needed an interactive top-down floor plan to place, drag, and resize tables. We needed to decide where to store geometry and what coordinate space to use.
+**Decision**: `x, y, width, height, shape` stored as optional fields directly on the `/tables/{id}` document. All coordinates are in a logical 1000×700 px canvas; the FloorPlan component scales it via CSS `transform: scale()` to fit the available width. Optional fields mean tables without geometry get auto-positioned at render time and the existing schema/seed stays valid.
+**Alternatives considered**: Separate `/floor-plan` document holding a layout array — rejected because it would require a transaction to keep it in sync with table deletes; embedding in the Table is simpler and atomic.
+
+### 2026-05-29 — react-rnd for drag-and-resize
+**Context**: CLAUDE.md requires justification for every new library. The floor plan editor needs per-table drag and resize with parent bounds clamping and `scale` support.
+**Decision**: Added `react-rnd` (v10). A hand-rolled solution with native pointer events would require handling offset math, bounds checking, scale correction, and resize handles — substantial error-prone code. react-rnd is a focused, well-maintained library that solves exactly this problem; it is only rendered in edit mode so it does not affect the read-only views for waiters/bartenders.
+**Alternatives considered**: Native pointer events (too much code for a thesis scope); react-konva (canvas-based, overkill, much larger).
+
+### 2026-05-29 — reservation.time uses Timestamp.fromDate, not serverTimestamp
+**Context**: CLAUDE.md mandates `serverTimestamp()` for all Firestore timestamps. `reservation.time` is a user-chosen appointment time, not an audit field.
+**Decision**: Use `Timestamp.fromDate(new Date(datetimeLocalValue))` for `reservation.time`. The `serverTimestamp()` rule covers audit fields (`createdAt`, `updatedAt`) — fields that record *when something happened on the server*. A reservation time is a *future domain event chosen by the user*, which must be stored as-is.
+**Alternatives considered**: Storing as a plain ISO string — rejected to stay consistent with Firestore Timestamp types used elsewhere and to allow future Firestore range queries.
+
+### 2026-05-29 — Reservation stays on table after waiter seats guest
+**Context**: When a waiter creates an order at a reserved table the status flips to `occupied`, but the `reservation` object remains (security rule only allows `status` update for waiters).
+**Decision**: Accept this as a known limitation. Admin clears the reservation explicitly. The alternative (allowing waiter to also update `reservation`) adds rule complexity and a wider attack surface for negligible UX gain — the admin already monitors the table view in real time.
+
+---
+
 ## Template
 
 ### YYYY-MM-DD — Short decision title

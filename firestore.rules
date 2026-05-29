@@ -14,10 +14,13 @@ service cloud.firestore {
     }
 
     // /tables
+    // Admin can write anything (geometry, capacity, reservations, status).
+    // Waiter can only flip status (free ↔ occupied) when opening/closing orders.
+    // Note: when a waiter seats a guest at a reserved table the `reservation` field
+    // stays until an admin clears it — acceptable for now (documented in DECISIONS.md).
     match /tables/{id} {
-      allow read:  if isSignedIn();
-      allow write: if isRole('admin');
-      // Waiter can flip status when opening/closing a table for an order
+      allow read:   if isSignedIn();
+      allow write:  if isRole('admin');
       allow update: if isRole('waiter') &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
     }

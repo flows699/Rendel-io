@@ -28,8 +28,24 @@ All documents use a **typed Firestore converter** (`src/lib/firebase/converters.
   number: number;                 // displayed table number (1, 2, ...)
   capacity: number;
   status: 'free' | 'occupied' | 'reserved';
+  // Floor plan geometry — all values in px relative to logical 1000×700 canvas
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  shape?: 'rect' | 'circle';     // default 'rect' if omitted
+  reservation?: {                 // null = no reservation
+    guestName: string;
+    time: Timestamp;              // user-chosen domain time (Timestamp.fromDate), not an audit field
+    phone?: string;
+  } | null;
 }
 ```
+
+**Notes:**
+- Geometry fields are optional so legacy/un-positioned tables don't break; FloorPlan assigns a default grid position at render time.
+- `reservation.time` uses `Timestamp.fromDate(new Date(...))` — this is intentional. The `serverTimestamp()` rule in CLAUDE.md applies to audit fields (`createdAt`/`updatedAt`). See `DECISIONS.md`.
+- Only admin can write geometry, capacity, and reservations. Waiters may only update `status`.
 
 ---
 
