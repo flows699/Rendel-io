@@ -46,24 +46,26 @@ service cloud.firestore {
     // /orders + /orders/{id}/items
     match /orders/{orderId} {
       allow read:   if isSignedIn();
-      allow create: if isRole('waiter') &&
+      // Admin has full operational override — can open orders just like a waiter.
+      allow create: if isOneOf(['waiter', 'admin']) &&
                        request.resource.data.waiterId == request.auth.uid;
       allow update: if isOneOf(['waiter', 'bartender', 'admin']);
       allow delete: if false;
 
       match /items/{itemId} {
         allow read:   if isSignedIn();
-        allow create: if isRole('waiter');
+        allow create: if isOneOf(['waiter', 'admin']);
 
         // Bartender cannot directly set status='ready' — must use completeOrderItem function.
         // Waiter can mark a 'ready' item as 'served' when delivered to the table.
         allow update: if (
-          // Waiter edits 'new' items (adjust quantity or cancel)
-          isRole('waiter') &&
+          // Waiter/admin edits 'new' items (adjust quantity or cancel)
+          isOneOf(['waiter', 'admin']) &&
           resource.data.status == 'new' &&
           request.resource.data.status in ['new', 'cancelled']
         ) || (
-          isRole('waiter') &&
+          // Waiter/admin marks a ready item as served when delivered to the table
+          isOneOf(['waiter', 'admin']) &&
           resource.data.status == 'ready' &&
           request.resource.data.status == 'served'
         ) || (

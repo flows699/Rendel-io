@@ -21,7 +21,7 @@ const NAV_ITEMS = [
 export function AdminArea() {
   return (
     <div className="flex min-h-screen bg-muted/30">
-      <aside className="flex w-60 flex-col gap-1 border-r bg-card p-4 shadow-sm">
+      <aside className="sticky top-0 flex h-screen w-60 flex-col gap-1 border-r bg-card p-4 shadow-sm self-start">
         <div className="mb-6 px-3">
           <p className="text-xl font-bold text-primary tracking-tight">Rendel.io</p>
           <p className="text-xs text-muted-foreground mt-0.5">Adminisztráció</p>

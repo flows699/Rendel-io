@@ -6,6 +6,13 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-05-29 — Admin has full operational order authority
+**Context**: The admin area includes a floor plan with the same action menu as the waiter view, including "Új rendelés" / "Rendelés megnyitása". However `firestore.rules` only permitted `waiter` to create orders and order-items, so the button silently failed (permission denied → error toast → no navigation).
+**Decision**: Grant `admin` the same operational order permissions as `waiter`: create orders, create order-items, edit new items (quantity/cancel), and mark ready items as served. The ownership check on `waiterId == request.auth.uid` is preserved — the admin's own uid is stored as `waiterId`. The rule is expressed as `isOneOf(['waiter', 'admin'])` using the existing helper.
+**Alternatives considered**: Separate "admin-only" cloud function for order creation — rejected, it adds a function invocation with no security benefit; the existing client-side path is fine once the rules are updated.
+
+---
+
 ### 2026-05-29 — Floor plan: geometry stored on Table document, logical canvas
 **Context**: Admin needed an interactive top-down floor plan to place, drag, and resize tables. We needed to decide where to store geometry and what coordinate space to use.
 **Decision**: `x, y, width, height, shape` stored as optional fields directly on the `/tables/{id}` document. All coordinates are in a logical 1000×700 px canvas; the FloorPlan component scales it via CSS `transform: scale()` to fit the available width. Optional fields mean tables without geometry get auto-positioned at render time and the existing schema/seed stays valid.

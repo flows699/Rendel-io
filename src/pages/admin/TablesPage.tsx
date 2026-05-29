@@ -43,18 +43,6 @@ export function TablesPage() {
         </div>
       </div>
 
-      {editMode && (
-        <p className="text-sm text-muted-foreground">
-          Húzd az asztalokat az elrendezéshez. Kattints egy asztalra a szerkesztéshez.
-        </p>
-      )}
-
-      <FloorPlan
-        editable={editMode}
-        readyCounts={readyCounts}
-        onSelectTable={handleSelectTable}
-      />
-
       {/* Legend */}
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
@@ -74,6 +62,18 @@ export function TablesPage() {
           Kész tétel badge
         </span>
       </div>
+
+      {editMode && (
+        <p className="text-sm text-muted-foreground">
+          Húzd az asztalokat az elrendezéshez. Kattints egy asztalra a szerkesztéshez.
+        </p>
+      )}
+
+      <FloorPlan
+        editable={editMode}
+        readyCounts={readyCounts}
+        onSelectTable={handleSelectTable}
+      />
 
       {/* Edit mode: direct schema editor (table number / capacity / shape) */}
       {editTable !== undefined && (
