@@ -1,9 +1,17 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { useAuth } from '@/features/auth'
 import type { User } from '@shared/types/firestore'
-import { deactivateUserFn, reactivateUserFn } from '../api'
+import { deactivateUserFn, deleteUserFn, reactivateUserFn } from '../api'
 import { useUsers } from '../hooks/useUsers'
 import { EditUserDialog } from './EditUserDialog'
 
@@ -25,6 +33,7 @@ export function UserList() {
   const [actionPending, setActionPending] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [editingUser, setEditingUser] = useState<User | null>(null)
+  const [deletingUser, setDeletingUser] = useState<User | null>(null)
 
   async function handleToggleActive(u: User) {
     setActionError(null)
@@ -35,6 +44,19 @@ export function UserList() {
       } else {
         await reactivateUserFn({ uid: u.uid })
       }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Ismeretlen hiba')
+    } finally {
+      setActionPending(null)
+    }
+  }
+
+  async function handleDelete(u: User) {
+    setActionError(null)
+    setActionPending(u.uid)
+    setDeletingUser(null)
+    try {
+      await deleteUserFn({ uid: u.uid })
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Ismeretlen hiba')
     } finally {
@@ -75,16 +97,26 @@ export function UserList() {
               Szerkesztés
             </Button>
             {u.uid !== currentUser?.uid && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={actionPending === u.uid}
-                onClick={() => handleToggleActive(u)}
-              >
-                {actionPending === u.uid
-                  ? u.active ? 'Deaktiválás...' : 'Aktiválás...'
-                  : u.active ? 'Deaktiválás' : 'Aktiválás'}
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={actionPending === u.uid}
+                  onClick={() => handleToggleActive(u)}
+                >
+                  {actionPending === u.uid
+                    ? u.active ? 'Deaktiválás...' : 'Aktiválás...'
+                    : u.active ? 'Deaktiválás' : 'Aktiválás'}
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={actionPending === u.uid}
+                  onClick={() => setDeletingUser(u)}
+                >
+                  Törlés
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -96,6 +128,29 @@ export function UserList() {
           onOpenChange={(open) => { if (!open) setEditingUser(null) }}
         />
       )}
+      <Dialog open={deletingUser !== null} onOpenChange={(open) => { if (!open) setDeletingUser(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Felhasználó törlése</DialogTitle>
+            <DialogDescription>
+              Biztosan törölni szeretnéd <strong>{deletingUser?.displayName}</strong> felhasználót?
+              Ez a művelet nem vonható vissza — a fiók és az összes hozzá tartozó adat véglegesen törlődik.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingUser(null)}>
+              Mégse
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={actionPending === deletingUser?.uid}
+              onClick={() => deletingUser && handleDelete(deletingUser)}
+            >
+              {actionPending === deletingUser?.uid ? 'Törlés...' : 'Törlés'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

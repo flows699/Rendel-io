@@ -222,7 +222,7 @@ Ez a projekt **legkritikusabb mérföldköve** — itt fut a főbiztonság Cloud
 - [x] Firestore security rules és indexes deploy: `firebase deploy --only firestore`
 - [x] Functions deploy: `firebase deploy --only functions`
 - [x] Hosting deploy: `npm run build && firebase deploy --only hosting`
-- [ ] Éles adatbázis feltöltése kezdeti adatokkal (admin user, pár termék/alapanyag)
+- [x] Éles adatbázis feltöltése kezdeti adatokkal (admin user, pár termék/alapanyag)
 - [ ] Végig smoke test: admin → pincér → bárpultos → számlázás flow
 - [ ] `docs/DECISIONS.md` naprakész (minden fontosabb döntés dokumentálva)
 

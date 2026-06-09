@@ -36,3 +36,8 @@ export const updateUserFn = httpsCallable<UpdateUserParams, { success: boolean }
   functions,
   'updateUser',
 )
+
+export const deleteUserFn = httpsCallable<{ uid: string }, { success: boolean }>(
+  functions,
+  'deleteUser',
+)
