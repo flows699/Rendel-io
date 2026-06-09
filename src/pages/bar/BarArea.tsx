@@ -13,7 +13,14 @@ export function BarArea() {
     <div className="flex h-screen flex-col">
       <header className="flex shrink-0 items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-4">
-          <h1 className="text-lg font-semibold text-primary">Rendel.io — Bár</h1>
+          <button
+            type="button"
+            onClick={() => setTab('kanban')}
+            aria-label="Kanban nézet"
+            className="text-lg font-semibold text-primary hover:opacity-80 transition-opacity cursor-pointer"
+          >
+            Rendel.io — Bár
+          </button>
           <nav className="flex gap-1">
             <button
               type="button"

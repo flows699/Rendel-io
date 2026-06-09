@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { LogoutButton } from '@/features/auth'
 import { OrderPage } from './OrderPage'
 import { TableView } from './TableView'
@@ -7,7 +7,13 @@ export function PincerArea() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex h-14 items-center justify-between border-b bg-card px-6">
-        <p className="font-semibold text-primary">Rendel.io — Pincér</p>
+        <Link
+          to="tables"
+          aria-label="Asztalok"
+          className="font-semibold text-primary hover:opacity-80 transition-opacity"
+        >
+          Rendel.io — Pincér
+        </Link>
         <LogoutButton />
       </header>
       <Routes>
