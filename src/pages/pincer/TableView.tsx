@@ -8,8 +8,8 @@ export function TableView() {
   const [actionTable, setActionTable] = useState<Table | undefined>(undefined)
 
   return (
-    <div className="flex-1 p-6 space-y-4">
-      <h2 className="text-xl font-semibold">Asztalok</h2>
+    <div className="space-y-4">
+      <h2 className="text-2xl font-semibold">Asztalok</h2>
       <FloorPlan
         readyCounts={readyCounts}
         onSelectTable={setActionTable}

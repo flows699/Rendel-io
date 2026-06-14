@@ -23,11 +23,15 @@ export function useReadyItemsByTable(): Record<string, number> {
       collectionGroup(db, 'items').withConverter(orderItemConverter),
       where('status', '==', 'ready'),
     )
-    return onSnapshot(q, (snap) => {
-      setReadyOrdIds(
-        snap.docs.map((d) => d.ref.parent.parent!.id),
-      )
-    })
+    return onSnapshot(
+      q,
+      (snap) => {
+        setReadyOrdIds(
+          snap.docs.map((d) => d.ref.parent.parent!.id),
+        )
+      },
+      (err) => console.error('[useReadyItemsByTable] items snapshot error:', err),
+    )
   }, [])
 
   // Subscribe to open orders to resolve orderId → tableId
@@ -36,13 +40,17 @@ export function useReadyItemsByTable(): Record<string, number> {
       collection(db, 'orders').withConverter(orderConverter),
       where('status', '==', 'open'),
     )
-    return onSnapshot(q, (snap) => {
-      const map: Record<string, string> = {}
-      snap.docs.forEach((d) => {
-        map[d.id] = d.data().tableId
-      })
-      setOrderTableMap(map)
-    })
+    return onSnapshot(
+      q,
+      (snap) => {
+        const map: Record<string, string> = {}
+        snap.docs.forEach((d) => {
+          map[d.id] = d.data().tableId
+        })
+        setOrderTableMap(map)
+      },
+      (err) => console.error('[useReadyItemsByTable] orders snapshot error:', err),
+    )
   }, [])
 
   return useMemo(

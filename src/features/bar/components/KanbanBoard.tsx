@@ -6,7 +6,7 @@ import { KanbanColumn } from './KanbanColumn'
 import { OrderItemCard } from './OrderItemCard'
 
 export function KanbanBoard() {
-  const { newItems, inProgressItems, readyItems, loading } = useBarItems()
+  const { newItems, inProgressItems, readyItems, loading, markItemReady } = useBarItems()
   const [completing, setCompleting] = useState<string | null>(null)
 
   async function handleMoveToInProgress(item: BarItem) {
@@ -18,6 +18,7 @@ export function KanbanBoard() {
     setCompleting(key)
     try {
       await completeOrderItemFn({ orderId: item.orderId, itemId: item.id })
+      markItemReady(item.orderId, item.id)
       toast.success(`${item.productNameSnapshot} elkészült`)
     } catch (err) {
       const details = (err as { details?: { ingredientNames?: string[] } })

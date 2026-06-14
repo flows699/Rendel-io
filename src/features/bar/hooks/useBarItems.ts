@@ -32,15 +32,19 @@ export function useBarItems() {
       collectionGroup(db, 'items').withConverter(orderItemConverter),
       where('status', 'in', ['new', 'in_progress', 'ready']),
     )
-    return onSnapshot(q, (snap) => {
-      setRawItems(
-        snap.docs.map((d) => ({
-          ...d.data(),
-          orderId: d.ref.parent.parent!.id,
-        })),
-      )
-      setLoading(false)
-    })
+    return onSnapshot(
+      q,
+      (snap) => {
+        setRawItems(
+          snap.docs.map((d) => ({
+            ...d.data(),
+            orderId: d.ref.parent.parent!.id,
+          })),
+        )
+        setLoading(false)
+      },
+      (err) => console.error('[useBarItems] items snapshot error:', err),
+    )
   }, [])
 
   useEffect(() => {
@@ -48,24 +52,32 @@ export function useBarItems() {
       collection(db, 'orders').withConverter(orderConverter),
       where('status', '==', 'open'),
     )
-    return onSnapshot(q, (snap) => {
-      const map: Record<string, string> = {}
-      snap.docs.forEach((d) => {
-        map[d.id] = d.data().tableId
-      })
-      setOrderTableMap(map)
-    })
+    return onSnapshot(
+      q,
+      (snap) => {
+        const map: Record<string, string> = {}
+        snap.docs.forEach((d) => {
+          map[d.id] = d.data().tableId
+        })
+        setOrderTableMap(map)
+      },
+      (err) => console.error('[useBarItems] orders snapshot error:', err),
+    )
   }, [])
 
   useEffect(() => {
     const q = query(collection(db, 'tables').withConverter(tableConverter))
-    return onSnapshot(q, (snap) => {
-      const map: Record<string, number> = {}
-      snap.docs.forEach((d) => {
-        map[d.id] = d.data().number
-      })
-      setTableNumberMap(map)
-    })
+    return onSnapshot(
+      q,
+      (snap) => {
+        const map: Record<string, number> = {}
+        snap.docs.forEach((d) => {
+          map[d.id] = d.data().number
+        })
+        setTableNumberMap(map)
+      },
+      (err) => console.error('[useBarItems] tables snapshot error:', err),
+    )
   }, [])
 
   const items = useMemo<BarItem[]>(
@@ -91,5 +103,18 @@ export function useBarItems() {
     [items],
   )
 
-  return { newItems, inProgressItems, readyItems, loading }
+  // Optimistic update: called immediately after completeOrderItem succeeds so the
+  // UI moves the card to the "Kész" column without waiting for onSnapshot to fire.
+  // The snapshot will overwrite this with the authoritative server state when it arrives.
+  function markItemReady(orderId: string, itemId: string) {
+    setRawItems((prev) =>
+      prev.map((item) =>
+        item.orderId === orderId && item.id === itemId
+          ? { ...item, status: 'ready' as const }
+          : item,
+      ),
+    )
+  }
+
+  return { newItems, inProgressItems, readyItems, loading, markItemReady }
 }

@@ -1,6 +1,5 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { LogoutButton } from '@/features/auth'
-import { cn } from '@/lib/utils'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { SidebarLayout } from '@/components/shared/SidebarLayout'
 import { OrderPage } from '@/pages/pincer/OrderPage'
 import { BarPage } from './BarPage'
 import { BillsPage } from './BillsPage'
@@ -22,40 +21,12 @@ const NAV_ITEMS = [
 
 export function AdminArea() {
   return (
-    <div className="flex min-h-screen bg-muted/30">
-      <aside className="sticky top-0 flex h-screen w-60 flex-col gap-1 border-r bg-card p-4 shadow-sm self-start">
-        <div className="mb-6 px-3">
-          <NavLink
-            to="dashboard"
-            aria-label="Áttekintés"
-            className="block hover:opacity-80 transition-opacity"
-          >
-            <p className="text-xl font-bold text-primary tracking-tight">Rendel.io</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Adminisztráció</p>
-          </NavLink>
-        </div>
-        <nav className="flex flex-col gap-1">
-          {NAV_ITEMS.map(({ to, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  'rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-                )
-              }
-            >
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="mt-auto">
-          <LogoutButton />
-        </div>
-      </aside>
+    <SidebarLayout
+      title="Rendel.io"
+      subtitle="Adminisztráció"
+      homePath="dashboard"
+      navItems={NAV_ITEMS}
+    >
       <main className="flex-1 p-8">
         <Routes>
           <Route index element={<Navigate to="dashboard" replace />} />
@@ -69,6 +40,6 @@ export function AdminArea() {
           <Route path="bills" element={<BillsPage />} />
         </Routes>
       </main>
-    </div>
+    </SidebarLayout>
   )
 }
