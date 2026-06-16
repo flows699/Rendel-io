@@ -69,8 +69,9 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
   const [loading, setLoading] = useState(false)
 
   // Always call unconditionally (hook rules); used for the free-table guard below.
-  const { order: activeOrder } = useActiveOrder(table.id)
-  const hasOpenOrder = activeOrder !== null
+  // Reserved tables cannot have orders, so we only block on open orders for occupied tables.
+  const { order: activeOrder, loading: orderLoading } = useActiveOrder(table.id)
+  const hasOpenOrder = table.status === 'occupied' && !orderLoading && activeOrder !== null
 
   async function handleOpenOrder() {
     if (!user) return
