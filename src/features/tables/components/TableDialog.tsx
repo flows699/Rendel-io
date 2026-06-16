@@ -1,4 +1,5 @@
 import { collection, doc } from 'firebase/firestore'
+import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -31,6 +32,8 @@ import { db } from '@/lib/firebase/init'
 import { TableStatusSchema } from '@shared/types/firestore'
 import type { Table } from '@shared/types/firestore'
 import { deleteTable, saveTable, saveTableFreeingOrder } from '../api'
+import { useTables } from '../hooks/useTables'
+import { isTableNumberTaken, nextTableNumber } from '../utils'
 import { CANVAS_H, CANVAS_W } from './FloorPlan'
 
 const DEFAULT_SIZE = 90
@@ -65,9 +68,15 @@ export function TableDialog({ table, onClose }: Props) {
   const { order: openOrder } = useActiveOrder(table?.id ?? '')
   const hasOpenOrder = openOrder !== null
 
+  // All existing tables — used to auto-assign the next number for a new table
+  // and to validate uniqueness when editing.
+  const { tables, loading: tablesLoading } = useTables()
+
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: {
+      // For new tables we start with 1 as a placeholder; the effect below
+      // overwrites it once the tables list has loaded.
       number: table?.number ?? 1,
       capacity: table?.capacity ?? 2,
       shape: table?.shape ?? 'rect',
@@ -75,7 +84,25 @@ export function TableDialog({ table, onClose }: Props) {
     },
   })
 
+  // Once the live table list arrives, set the number field to max+1.
+  // This runs only for new tables (isEdit = false) and only once
+  // (tablesLoading flips false exactly once per dialog lifetime).
+  useEffect(() => {
+    if (!isEdit && !tablesLoading) {
+      form.setValue('number', nextTableNumber(tables))
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEdit, tablesLoading])
+
   async function onSubmit(values: FormValues) {
+    // Guard: block save if the chosen number is already owned by a different table.
+    // For new tables this should never trigger (field is read-only), but acts as
+    // a safety net against a race where two admins create tables simultaneously.
+    if (isTableNumberTaken(tables, values.number, table?.id)) {
+      form.setError('number', { message: 'Ez az asztalszám már foglalt' })
+      return
+    }
+
     const id = table?.id ?? doc(collection(db, 'tables')).id
     const tableData = {
       id,
@@ -124,7 +151,20 @@ export function TableDialog({ table, onClose }: Props) {
                 <FormItem>
                   <FormLabel>Asztalszám</FormLabel>
                   <FormControl>
-                    <Input type="number" min={1} placeholder="pl. 5" {...field} />
+                    {isEdit ? (
+                      // Editing: keep the field editable; uniqueness is enforced on submit.
+                      <Input type="number" min={1} {...field} />
+                    ) : (
+                      // New table: number is auto-assigned; field is read-only to prevent
+                      // duplicates. Show a placeholder until the table list has loaded.
+                      <Input
+                        type="number"
+                        readOnly
+                        disabled={tablesLoading}
+                        placeholder={tablesLoading ? '…' : undefined}
+                        {...field}
+                      />
+                    )}
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -231,7 +271,7 @@ export function TableDialog({ table, onClose }: Props) {
                 <Button type="button" variant="outline" onClick={onClose}>
                   Mégse
                 </Button>
-                <Button type="submit" disabled={form.formState.isSubmitting}>
+                <Button type="submit" disabled={form.formState.isSubmitting || (!isEdit && tablesLoading)}>
                   {form.formState.isSubmitting ? 'Mentés…' : 'Mentés'}
                 </Button>
               </div>
