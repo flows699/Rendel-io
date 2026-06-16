@@ -18,5 +18,27 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
+    rules: {
+      // Allow _-prefixed identifiers as intentionally unused (e.g. _options in converter
+      // overload signatures, _id in destructuring-to-omit patterns).
+      '@typescript-eslint/no-unused-vars': ['error', {
+        argsIgnorePattern: '^_',
+        varsIgnorePattern: '^_',
+        ignoreRestSiblings: true,
+      }],
+      // onSnapshot hooks reset loading state synchronously before subscribing — this is the
+      // correct Firestore subscription pattern and does not cause cascading renders in practice
+      // because the subscription callback immediately fires with the cached snapshot.
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
+  // Vendored shadcn/ui files export both components and variant helpers from the same file;
+  // this is the upstream shadcn convention and HMR warnings are irrelevant for these files.
+  // AuthContext.tsx co-locates useAuth with AuthProvider — a standard React context pattern.
+  {
+    files: ['src/components/ui/**/*.{ts,tsx}', 'src/features/auth/AuthContext.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
   },
 ])

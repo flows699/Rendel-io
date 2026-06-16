@@ -6,6 +6,13 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-06-16 — react-hooks/set-state-in-effect disabled project-wide
+**Context**: `useFirestoreCollection`, `useFirestoreDoc`, `useRecipe`, `useBills`, `useOrderItems`, and `RecipeEditor` all call `setState` synchronously at the start of a `useEffect` to reset the `loading` flag before subscribing (or to seed form rows from fetched data with an `initialized` guard). ESLint's `react-hooks/set-state-in-effect` rule flags these as potentially causing cascading renders.
+**Decision**: Disable the rule in `eslint.config.js` with an explanatory comment. The pattern is intentional and correct: the `onSnapshot` callback fires almost immediately with the locally-cached snapshot (Firestore persistence), so the extra render is negligible. Alternatives — initialising state lazily or using a `useRef`-based flag — add complexity with no correctness benefit.
+**Alternatives considered**: Per-line `eslint-disable` at each call site — rejected, it scatters the rationale across 6+ files. Refactoring to avoid the synchronous `setState` — rejected, it obscures the subscription lifecycle logic without improving correctness.
+
+---
+
 ### 2026-05-29 — Admin can operate the bar Kanban (completeOrderItem + in_progress)
 **Context**: Development and ops oversight require an admin to mark order items ready (triggering stock deduction) without needing a separate bartender account. The `completeOrderItem` Cloud Function previously restricted callers to `bartender` only.
 **Decision**: Allow `admin` role in `completeOrderItem` alongside `bartender`. Grant admin the `new → in_progress` Firestore rule on order items (the same transition bartenders have). Admins still cannot set `status = 'ready'` directly via Firestore — the Cloud Function remains the only path for that, keeping stock deduction atomic and auditable. A new `BarPage` in AdminArea reuses the existing `KanbanBoard` component unchanged.

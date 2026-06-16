@@ -29,7 +29,6 @@ export function useFirestoreCollection<T>(query: Query<T>): CollectionState<T> {
       (error) => setState((s) => ({ ...s, loading: false, error })),
     )
     // query must be a stable reference; callers must memoize if building query inline
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query])
 
   return state

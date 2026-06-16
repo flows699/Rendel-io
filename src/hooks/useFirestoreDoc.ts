@@ -28,7 +28,6 @@ export function useFirestoreDoc<T>(ref: DocumentReference<T>): DocState<T> {
         }),
       (error) => setState((s) => ({ ...s, loading: false, error })),
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref])
 
   return state
