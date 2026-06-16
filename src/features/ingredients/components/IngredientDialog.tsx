@@ -1,4 +1,5 @@
-import { doc } from 'firebase/firestore'
+import { collection, doc } from 'firebase/firestore'
+import { toast } from 'sonner'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -62,14 +63,18 @@ export function IngredientDialog({ ingredient, onClose }: Props) {
   })
 
   async function onSubmit(values: FormValues) {
-    const id = ingredient?.id ?? doc(db, 'ingredients').id
-    await saveIngredient({
-      id,
-      active: true,
-      currentAmount: ingredient?.currentAmount ?? 0,
-      ...values,
-    })
-    onClose()
+    const id = ingredient?.id ?? doc(collection(db, 'ingredients')).id
+    try {
+      await saveIngredient({
+        id,
+        active: true,
+        currentAmount: ingredient?.currentAmount ?? 0,
+        ...values,
+      })
+      onClose()
+    } catch {
+      toast.error('Hiba az alapanyag mentésekor')
+    }
   }
 
   return (

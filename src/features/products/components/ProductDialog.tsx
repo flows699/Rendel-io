@@ -1,4 +1,5 @@
-import { doc } from 'firebase/firestore'
+import { collection, doc } from 'firebase/firestore'
+import { toast } from 'sonner'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -67,9 +68,13 @@ export function ProductDialog({ product, onClose }: Props) {
   })
 
   async function onSubmit(values: FormValues) {
-    const id = product?.id ?? doc(db, 'products').id
-    await saveProduct({ id, active: true, ...values })
-    onClose()
+    const id = product?.id ?? doc(collection(db, 'products')).id
+    try {
+      await saveProduct({ id, active: true, ...values })
+      onClose()
+    } catch {
+      toast.error('Hiba a termék mentésekor')
+    }
   }
 
   return (

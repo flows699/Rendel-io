@@ -2,6 +2,7 @@ import { Timestamp } from 'firebase/firestore'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,7 +19,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import type { Table } from '@shared/types/firestore'
+import type { Reservation, Table } from '@shared/types/firestore'
 import { clearReservation, reserveTable } from '../api'
 
 const schema = z.object({
@@ -56,18 +57,27 @@ export function ReservationDialog({ table, onClose }: Props) {
   })
 
   async function onSubmit(values: FormValues) {
-    const time = Timestamp.fromDate(new Date(values.time))
-    await reserveTable(table.id, {
+    const reservation: Reservation = {
       guestName: values.guestName,
-      time,
-      phone: values.phone || undefined,
-    })
-    onClose()
+      time: Timestamp.fromDate(new Date(values.time)),
+      // phone is optional — omit key entirely when empty to avoid Firestore "undefined" error
+      ...(values.phone ? { phone: values.phone } : {}),
+    }
+    try {
+      await reserveTable(table.id, reservation)
+      onClose()
+    } catch {
+      toast.error('Hiba a foglalás mentésekor')
+    }
   }
 
   async function handleClear() {
-    await clearReservation(table.id)
-    onClose()
+    try {
+      await clearReservation(table.id)
+      onClose()
+    } catch {
+      toast.error('Hiba a foglalás törlésekor')
+    }
   }
 
   return (

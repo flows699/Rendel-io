@@ -71,7 +71,6 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
   // Always call unconditionally (hook rules); used for the free-table guard below.
   // Reserved tables cannot have orders, so we only block on open orders for occupied tables.
   const { order: activeOrder, loading: orderLoading } = useActiveOrder(table.id)
-  const hasOpenOrder = table.status === 'occupied' && !orderLoading && activeOrder !== null
 
   async function handleOpenOrder() {
     if (!user) return
@@ -108,7 +107,9 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
   async function handleFreeTable() {
     setLoading(true)
     try {
-      await freeTable(table.id)
+      // freeTable closes the open order atomically when an orderId is given,
+      // preventing an orphaned order. See src/features/tables/api.ts.
+      await freeTable(table.id, activeOrder?.id ?? null)
       onClose()
     } catch {
       toast.error('Hiba az asztal felszabadításakor')
@@ -193,13 +194,12 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
             </Button>
           )}
 
-          {/* Free table: only for non-free tables; blocked while an open order exists */}
+          {/* Free table: only for non-free tables; disabled only while subscription is loading or action is in flight */}
           {table.status !== 'free' && (
             <Button
               variant="outline"
               className="h-12 w-full justify-start text-base"
-              disabled={loading || hasOpenOrder}
-              title={hasOpenOrder ? 'Előbb zárd le a számlát' : undefined}
+              disabled={loading || orderLoading}
               onClick={handleFreeTable}
             >
               🟢 Asztal felszabadítása

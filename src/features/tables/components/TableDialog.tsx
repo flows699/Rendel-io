@@ -1,4 +1,5 @@
-import { doc } from 'firebase/firestore'
+import { collection, doc } from 'firebase/firestore'
+import { toast } from 'sonner'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -29,7 +30,7 @@ import {
 import { db } from '@/lib/firebase/init'
 import { TableStatusSchema } from '@shared/types/firestore'
 import type { Table } from '@shared/types/firestore'
-import { deleteTable, saveTable } from '../api'
+import { deleteTable, saveTable, saveTableFreeingOrder } from '../api'
 import { CANVAS_H, CANVAS_W } from './FloorPlan'
 
 const DEFAULT_SIZE = 90
@@ -75,8 +76,8 @@ export function TableDialog({ table, onClose }: Props) {
   })
 
   async function onSubmit(values: FormValues) {
-    const id = table?.id ?? doc(db, 'tables').id
-    await saveTable({
+    const id = table?.id ?? doc(collection(db, 'tables')).id
+    const tableData = {
       id,
       // Keep reservation data only when staying reserved; clear it otherwise
       // so a manually freed table doesn't carry stale reservation metadata.
@@ -87,8 +88,19 @@ export function TableDialog({ table, onClose }: Props) {
       width: table?.width ?? DEFAULT_SIZE,
       height: table?.height ?? DEFAULT_SIZE,
       ...values,
-    })
-    onClose()
+    }
+    // When freeing a table that has an open order, close the order atomically
+    // so it doesn't become orphaned. Otherwise a plain save is enough.
+    try {
+      if (values.status === 'free' && openOrder) {
+        await saveTableFreeingOrder(tableData, openOrder.id)
+      } else {
+        await saveTable(tableData)
+      }
+      onClose()
+    } catch {
+      toast.error('Hiba az asztal mentésekor')
+    }
   }
 
   async function handleDelete() {
@@ -173,11 +185,7 @@ export function TableDialog({ table, onClose }: Props) {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem
-                          value="free"
-                          disabled={hasOpenOrder}
-                          title={hasOpenOrder ? 'Nyitott rendelés mellett nem szabadítható fel' : undefined}
-                        >
+                        <SelectItem value="free">
                           {STATUS_LABELS.free}
                         </SelectItem>
                         <SelectItem

@@ -1,6 +1,8 @@
 import {
   deleteDoc,
   doc,
+  runTransaction,
+  serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore'
@@ -28,9 +30,26 @@ export function reserveTable(id: string, reservation: Reservation) {
 }
 
 /** Frees a table: clears any reservation and sets status to free.
- *  Caller must ensure there is no open order (would orphan it). */
-export function freeTable(id: string) {
-  return updateDoc(doc(db, 'tables', id), { status: 'free', reservation: null })
+ *  Pass the open order's id to close it atomically in the same transaction,
+ *  preventing an orphaned order. Without an order id a plain updateDoc is used. */
+export function freeTable(id: string, openOrderId?: string | null) {
+  if (!openOrderId) {
+    return updateDoc(doc(db, 'tables', id), { status: 'free', reservation: null })
+  }
+  return runTransaction(db, async (tx) => {
+    tx.update(doc(db, 'orders', openOrderId), { status: 'closed', updatedAt: serverTimestamp() })
+    tx.update(doc(db, 'tables', id), { status: 'free', reservation: null })
+  })
+}
+
+/** Saves all table fields with status free and atomically closes the given open order.
+ *  Use this from TableDialog when the admin picks "Szabad" while an open order exists,
+ *  so the field edits and the order close land in a single atomic write. */
+export function saveTableFreeingOrder(table: Table, openOrderId: string) {
+  return runTransaction(db, async (tx) => {
+    tx.update(doc(db, 'orders', openOrderId), { status: 'closed', updatedAt: serverTimestamp() })
+    tx.set(doc(db, 'tables', table.id).withConverter(tableConverter), table)
+  })
 }
 
 export function clearReservation(id: string) {
