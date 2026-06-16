@@ -66,12 +66,14 @@ export async function markBillPaid(
   })
 
   if (allPaid) {
-    await Promise.all([
-      updateDoc(doc(db, 'orders', orderId), {
+    // Atomic: both writes must succeed together so a table can never be
+    // stranded as 'occupied' with no matching open order.
+    await runTransaction(db, async (tx) => {
+      tx.update(doc(db, 'orders', orderId), {
         status: 'closed',
         updatedAt: serverTimestamp(),
-      }),
-      updateDoc(doc(db, 'tables', tableId), { status: 'free' }),
-    ])
+      })
+      tx.update(doc(db, 'tables', tableId), { status: 'free' })
+    })
   }
 }

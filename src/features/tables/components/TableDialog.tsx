@@ -2,6 +2,7 @@ import { doc } from 'firebase/firestore'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { useActiveOrder } from '@/features/orders'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,16 +27,24 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { db } from '@/lib/firebase/init'
+import { TableStatusSchema } from '@shared/types/firestore'
 import type { Table } from '@shared/types/firestore'
 import { deleteTable, saveTable } from '../api'
 import { CANVAS_H, CANVAS_W } from './FloorPlan'
 
 const DEFAULT_SIZE = 90
 
+const STATUS_LABELS: Record<Table['status'], string> = {
+  free: 'Szabad',
+  occupied: 'Foglalt',
+  reserved: 'Előfoglalt',
+}
+
 const schema = z.object({
   number: z.coerce.number({ error: 'Érvényes számot adj meg' }).int().positive('Pozitív egész szám kell'),
   capacity: z.coerce.number({ error: 'Érvényes számot adj meg' }).int().positive('Legalább 1 fő'),
   shape: z.enum(['rect', 'circle']),
+  status: TableStatusSchema,
 })
 
 type FormValues = z.infer<typeof schema>
@@ -50,12 +59,18 @@ export function TableDialog({ table, onClose }: Props) {
   const isEdit = table !== undefined
   const isOccupied = table?.status === 'occupied'
 
+  // Live check: is there an open order for this table right now?
+  // Called unconditionally (hook rules) but only rendered when isEdit.
+  const { order: openOrder } = useActiveOrder(table?.id ?? '')
+  const hasOpenOrder = openOrder !== null
+
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: {
       number: table?.number ?? 1,
       capacity: table?.capacity ?? 2,
       shape: table?.shape ?? 'rect',
+      status: table?.status ?? 'free',
     },
   })
 
@@ -63,8 +78,9 @@ export function TableDialog({ table, onClose }: Props) {
     const id = table?.id ?? doc(db, 'tables').id
     await saveTable({
       id,
-      status: table?.status ?? 'free',
-      reservation: table?.reservation ?? null,
+      // Keep reservation data only when staying reserved; clear it otherwise
+      // so a manually freed table doesn't carry stale reservation metadata.
+      reservation: values.status === 'reserved' ? (table?.reservation ?? null) : null,
       // keep existing geometry or centre new table on canvas
       x: table?.x ?? Math.round((CANVAS_W - DEFAULT_SIZE) / 2),
       y: table?.y ?? Math.round((CANVAS_H - DEFAULT_SIZE) / 2),
@@ -136,6 +152,52 @@ export function TableDialog({ table, onClose }: Props) {
                 </FormItem>
               )}
             />
+
+            {/* Status override — only for existing tables; new tables always start free.
+                Each option is guarded so the admin cannot introduce a new inconsistency:
+                - Szabad is disabled while an open order exists (would orphan it)
+                - Foglalt is disabled without an open order (table can't be occupied alone)
+                - Előfoglalt is only selectable when already reserved (reservation details
+                  must be set/cleared via the dedicated reservation dialog) */}
+            {isEdit && (
+              <FormField
+                control={form.control}
+                name="status"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Státusz</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="free" disabled={hasOpenOrder}>
+                          {STATUS_LABELS.free}
+                        </SelectItem>
+                        <SelectItem value="occupied" disabled={!hasOpenOrder}>
+                          {STATUS_LABELS.occupied}
+                        </SelectItem>
+                        <SelectItem
+                          value="reserved"
+                          disabled={table?.status !== 'reserved'}
+                        >
+                          {STATUS_LABELS.reserved}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {table?.status === 'reserved' && field.value !== 'reserved' && (
+                      <p className="text-xs text-muted-foreground">
+                        A foglalás adatai törlődnek. Új foglaláshoz használd a "Lefoglalás" menüt.
+                      </p>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
             <div className="flex justify-between gap-2 pt-2">
               {isEdit && (
                 <Button
