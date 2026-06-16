@@ -173,15 +173,24 @@ export function TableDialog({ table, onClose }: Props) {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="free" disabled={hasOpenOrder}>
+                        <SelectItem
+                          value="free"
+                          disabled={hasOpenOrder}
+                          title={hasOpenOrder ? 'Nyitott rendelés mellett nem szabadítható fel' : undefined}
+                        >
                           {STATUS_LABELS.free}
                         </SelectItem>
-                        <SelectItem value="occupied" disabled={!hasOpenOrder}>
+                        <SelectItem
+                          value="occupied"
+                          disabled={!hasOpenOrder}
+                          title={!hasOpenOrder ? 'Csak nyitott rendeléssel állítható foglaltra' : undefined}
+                        >
                           {STATUS_LABELS.occupied}
                         </SelectItem>
                         <SelectItem
                           value="reserved"
                           disabled={table?.status !== 'reserved'}
+                          title={table?.status !== 'reserved' ? 'Foglalást a "Lefoglalás" menüből lehet felvenni' : undefined}
                         >
                           {STATUS_LABELS.reserved}
                         </SelectItem>

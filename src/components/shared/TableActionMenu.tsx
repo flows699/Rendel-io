@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BillingDialog } from '@/features/billing'
 import { createOrder, useActiveOrder, useOrderItems } from '@/features/orders'
-import { ReservationDialog, TableDialog } from '@/features/tables'
+import { ReservationDialog, TableDialog, freeTable } from '@/features/tables'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/components/ui/button'
 import {
@@ -68,6 +68,10 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
   const [view, setView] = useState<View>('menu')
   const [loading, setLoading] = useState(false)
 
+  // Always call unconditionally (hook rules); used for the free-table guard below.
+  const { order: activeOrder } = useActiveOrder(table.id)
+  const hasOpenOrder = activeOrder !== null
+
   async function handleOpenOrder() {
     if (!user) return
     setLoading(true)
@@ -95,6 +99,18 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
       }
     } catch {
       toast.error('Hiba az asztal megnyitásakor')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleFreeTable() {
+    setLoading(true)
+    try {
+      await freeTable(table.id)
+      onClose()
+    } catch {
+      toast.error('Hiba az asztal felszabadításakor')
     } finally {
       setLoading(false)
     }
@@ -173,6 +189,19 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
               onClick={() => setView('bill')}
             >
               🧾 Számla kiállítása
+            </Button>
+          )}
+
+          {/* Free table: only for non-free tables; blocked while an open order exists */}
+          {table.status !== 'free' && (
+            <Button
+              variant="outline"
+              className="h-12 w-full justify-start text-base"
+              disabled={loading || hasOpenOrder}
+              title={hasOpenOrder ? 'Előbb zárd le a számlát' : undefined}
+              onClick={handleFreeTable}
+            >
+              🟢 Asztal felszabadítása
             </Button>
           )}
 

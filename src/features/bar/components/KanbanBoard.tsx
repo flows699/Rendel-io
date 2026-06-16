@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { toast } from 'sonner'
 import { completeOrderItemFn, moveItemToInProgress } from '../api'
 import { useBarItems, type BarItem } from '../hooks/useBarItems'
@@ -6,21 +5,30 @@ import { KanbanColumn } from './KanbanColumn'
 import { OrderItemCard } from './OrderItemCard'
 
 export function KanbanBoard() {
-  const { newItems, inProgressItems, readyItems, loading, markItemReady } = useBarItems()
-  const [completing, setCompleting] = useState<string | null>(null)
+  const {
+    newItems,
+    inProgressItems,
+    readyItems,
+    loading,
+    setItemStatusOptimistic,
+    clearItemStatusOptimistic,
+  } = useBarItems()
 
   async function handleMoveToInProgress(item: BarItem) {
     await moveItemToInProgress(item.orderId, item.id)
   }
 
   async function handleComplete(item: BarItem) {
-    const key = `${item.orderId}-${item.id}`
-    setCompleting(key)
+    // Move the card immediately so the bartender gets instant feedback.
+    // The Cloud Function runs in the background; on error we revert.
+    setItemStatusOptimistic(item.orderId, item.id, 'ready')
     try {
       await completeOrderItemFn({ orderId: item.orderId, itemId: item.id })
-      markItemReady(item.orderId, item.id)
       toast.success(`${item.productNameSnapshot} elkészült`)
+      // On success the onSnapshot will bring 'ready' from the server and the
+      // reconcile effect in useBarItems will clear the optimistic entry.
     } catch (err) {
+      clearItemStatusOptimistic(item.orderId, item.id)
       const details = (err as { details?: { ingredientNames?: string[] } })
         .details
       if (details?.ingredientNames?.length) {
@@ -30,8 +38,6 @@ export function KanbanBoard() {
       } else {
         toast.error('Hiba történt a rendelés feldolgozásakor')
       }
-    } finally {
-      setCompleting(null)
     }
   }
 
@@ -60,18 +66,13 @@ export function KanbanBoard() {
         count={inProgressItems.length}
         accentClass="text-amber-600"
       >
-        {inProgressItems.map((item) => {
-          const key = `${item.orderId}-${item.id}`
-          return (
-            <OrderItemCard
-              key={key}
-              item={item}
-              onComplete={
-                completing === key ? undefined : handleComplete
-              }
-            />
-          )
-        })}
+        {inProgressItems.map((item) => (
+          <OrderItemCard
+            key={`${item.orderId}-${item.id}`}
+            item={item}
+            onComplete={handleComplete}
+          />
+        ))}
       </KanbanColumn>
 
       <KanbanColumn

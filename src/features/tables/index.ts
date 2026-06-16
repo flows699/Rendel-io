@@ -9,5 +9,6 @@ export {
   updateTableLayout,
   reserveTable,
   clearReservation,
+  freeTable,
   deleteTable,
 } from './api'

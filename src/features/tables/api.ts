@@ -27,11 +27,14 @@ export function reserveTable(id: string, reservation: Reservation) {
   })
 }
 
+/** Frees a table: clears any reservation and sets status to free.
+ *  Caller must ensure there is no open order (would orphan it). */
+export function freeTable(id: string) {
+  return updateDoc(doc(db, 'tables', id), { status: 'free', reservation: null })
+}
+
 export function clearReservation(id: string) {
-  return updateDoc(doc(db, 'tables', id), {
-    status: 'free',
-    reservation: null,
-  })
+  return freeTable(id)
 }
 
 /** Only call when table.status !== 'occupied' */
