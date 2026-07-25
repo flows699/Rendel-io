@@ -8,11 +8,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { formatHuf } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Bill, OrderItem } from '@shared/types/firestore'
 import { createBill, markBillPaid } from '../api'
 import { useBills } from '../hooks/useBills'
+import { calcTipFromPercent } from '../utils'
+
+const TIP_PERCENTS = [0, 10, 15, 20] as const
 
 function UnassignedItem({
   item,
@@ -65,11 +69,25 @@ function BillCard({
   orderId: string
 }) {
   const [paying, setPaying] = useState(false)
+  const [selectedPercent, setSelectedPercent] = useState<number>(0)
+  const [customTip, setCustomTip] = useState('')
+
+  // A non-empty custom amount overrides the percent selection.
+  const isCustom = customTip !== ''
+  const customTipHuf = isCustom ? Math.max(0, Math.round(Number(customTip)) || 0) : 0
+  const tipHuf = isCustom ? customTipHuf : calcTipFromPercent(bill.totalHuf, selectedPercent)
+  const payTotal = bill.totalHuf + tipHuf
+  const paidTip = bill.tipHuf ?? 0
+
+  function selectPercent(percent: number) {
+    setSelectedPercent(percent)
+    setCustomTip('')
+  }
 
   async function handlePay() {
     setPaying(true)
     try {
-      await markBillPaid(bill.id, tableId, orderId)
+      await markBillPaid(bill.id, tableId, orderId, tipHuf)
       toast.success(`${index}. számla kifizetve`)
     } catch {
       toast.error('Hiba a fizetés rögzítésekor')
@@ -83,7 +101,9 @@ function BillCard({
       <div className="mb-2 flex items-center justify-between">
         <span className="font-medium">{index}. számla</span>
         <div className="flex items-center gap-2">
-          <span className="tabular-nums text-sm font-semibold">{formatHuf(bill.totalHuf)}</span>
+          <span className="tabular-nums text-sm font-semibold">
+            {formatHuf(bill.paid ? bill.totalHuf + paidTip : bill.totalHuf)}
+          </span>
           {bill.paid ? (
             <Badge className="bg-green-600 text-white hover:bg-green-600">Fizetve ✓</Badge>
           ) : (
@@ -93,11 +113,51 @@ function BillCard({
               disabled={paying}
               onClick={handlePay}
             >
-              {paying ? 'Feldolgozás…' : 'Fizetve'}
+              {paying ? 'Feldolgozás…' : `Fizetve — ${formatHuf(payTotal)}`}
             </Button>
           )}
         </div>
       </div>
+
+      {bill.paid && paidTip > 0 && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          Borravaló: <span className="tabular-nums">{formatHuf(paidTip)}</span>
+        </p>
+      )}
+
+      {!bill.paid && (
+        <div className="mb-3 space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Borravaló</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {TIP_PERCENTS.map((percent) => (
+              <button
+                key={percent}
+                type="button"
+                onClick={() => selectPercent(percent)}
+                className={cn(
+                  'h-9 shrink-0 rounded-md border px-3 text-xs font-medium transition-colors',
+                  !isCustom && selectedPercent === percent
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-border text-muted-foreground hover:bg-accent',
+                )}
+              >
+                {percent === 0 ? 'Nincs' : `${percent}%`}
+              </button>
+            ))}
+            <Input
+              type="number"
+              min={0}
+              step={10}
+              inputMode="numeric"
+              placeholder="Egyéni Ft"
+              value={customTip}
+              onChange={(e) => setCustomTip(e.target.value)}
+              className="h-9 w-28"
+            />
+          </div>
+        </div>
+      )}
+
       <ul className="space-y-1">
         {items.map((item) => (
           <li key={item.id} className="flex justify-between text-sm text-muted-foreground">

@@ -6,6 +6,13 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-07-25 — Tip (borravaló) stored as a separate Bill.tipHuf field
+**Context**: Guests may optionally leave a tip when paying a bill. We needed to decide whether the tip is folded into the existing `Bill.totalHuf` or tracked separately.
+**Decision**: Add an optional `tipHuf` field to `/bills/{id}`, set via `markBillPaid`. `totalHuf` remains exactly the sum of the bill's `OrderItem` snapshots — it never includes the tip. The amount actually collected is `totalHuf + tipHuf`. The waiter picks the tip via quick percent buttons (0/10/15/20%, rounded to the nearest 10 HUF via `calcTipFromPercent`) or a custom HUF amount, both in `BillingDialog`. The admin Bills report sums tips separately (`calcTotalTips`, and per-period in `aggregateBillsByPeriod`).
+**Alternatives considered**: Adding the tip directly into `totalHuf` — rejected, because it would permanently mix venue revenue with a gratuity that legally/operationally belongs to staff, making it impossible to report or account for separately after the fact. A separate `/tips` collection — rejected as unnecessary; a tip is always 1:1 with the bill it was given on, so a field on `Bill` is simpler and keeps the write atomic with `markBillPaid`.
+
+---
+
 ### 2026-06-16 — react-hooks/set-state-in-effect disabled project-wide
 **Context**: `useFirestoreCollection`, `useFirestoreDoc`, `useRecipe`, `useBills`, `useOrderItems`, and `RecipeEditor` all call `setState` synchronously at the start of a `useEffect` to reset the `loading` flag before subscribing (or to seed form rows from fetched data with an `initialized` guard). ESLint's `react-hooks/set-state-in-effect` rule flags these as potentially causing cascading renders.
 **Decision**: Disable the rule in `eslint.config.js` with an explanatory comment. The pattern is intentional and correct: the `onSnapshot` callback fires almost immediately with the locally-cached snapshot (Firestore persistence), so the extra render is negligible. Alternatives — initialising state lazily or using a `useRef`-based flag — add complexity with no correctness benefit.

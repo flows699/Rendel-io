@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { aggregateBillsByPeriod, useAllBills } from '@/features/billing'
+import { aggregateBillsByPeriod, calcTotalTips, useAllBills } from '@/features/billing'
 import type { BillPeriod } from '@/features/billing'
 import { useTables } from '@/features/tables'
 import { formatHuf } from '@/lib/format'
@@ -40,6 +40,7 @@ export function BillsPage() {
   const totalRevenue = bills
     .filter((b) => b.paid)
     .reduce((sum, b) => sum + b.totalHuf, 0)
+  const totalTips = calcTotalTips(bills)
 
   const summaries = useMemo(() => aggregateBillsByPeriod(bills, period), [bills, period])
 
@@ -54,6 +55,11 @@ export function BillsPage() {
               Összes bevétel (fizetett):{' '}
               <span className="font-semibold text-foreground tabular-nums">
                 {formatHuf(totalRevenue)}
+              </span>
+              {' · '}
+              Összes borravaló:{' '}
+              <span className="font-semibold text-foreground tabular-nums">
+                {formatHuf(totalTips)}
               </span>
             </p>
           )}
@@ -115,12 +121,13 @@ export function BillsPage() {
                   <th className="px-4 py-3 text-left font-medium">Időszak</th>
                   <th className="px-4 py-3 text-right font-medium tabular-nums">Számlák</th>
                   <th className="px-4 py-3 text-right font-medium tabular-nums">Bevétel</th>
+                  <th className="px-4 py-3 text-right font-medium tabular-nums">Borravaló</th>
                 </tr>
               </thead>
               <tbody>
                 {summaries.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="px-4 py-6 text-center text-muted-foreground">
+                    <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
                       Nincs adat
                     </td>
                   </tr>
@@ -131,6 +138,9 @@ export function BillsPage() {
                       <td className="px-4 py-3 text-right tabular-nums">{s.count}</td>
                       <td className="px-4 py-3 text-right tabular-nums font-medium">
                         {formatHuf(s.totalHuf)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums font-medium">
+                        {formatHuf(s.tipHuf)}
                       </td>
                     </tr>
                   ))
@@ -160,6 +170,7 @@ export function BillsPage() {
                 <tr className="border-b bg-muted/50">
                   <th className="px-4 py-3 text-left font-medium">Asztal</th>
                   <th className="px-4 py-3 text-right font-medium tabular-nums">Összeg</th>
+                  <th className="px-4 py-3 text-right font-medium tabular-nums">Borravaló</th>
                   <th className="px-4 py-3 text-left font-medium">Állapot</th>
                   <th className="px-4 py-3 text-left font-medium">Létrehozva</th>
                 </tr>
@@ -167,7 +178,7 @@ export function BillsPage() {
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
+                    <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
                       Nincs számla
                     </td>
                   </tr>
@@ -184,6 +195,9 @@ export function BillsPage() {
                         <td className="px-4 py-3 font-medium">{tableLabel}</td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {formatHuf(bill.totalHuf)}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {formatHuf(bill.tipHuf ?? 0)}
                         </td>
                         <td className="px-4 py-3">
                           {bill.paid ? (

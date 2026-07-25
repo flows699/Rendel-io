@@ -31,6 +31,7 @@ export async function createBill(
       orderId,
       itemIds,
       totalHuf,
+      tipHuf: 0,
       paid: false,
       paidAt: null,
       createdAt: serverTimestamp() as never,
@@ -47,10 +48,12 @@ export async function markBillPaid(
   billId: string,
   tableId: string,
   orderId: string,
+  tipHuf = 0,
 ): Promise<void> {
   await updateDoc(doc(db, 'bills', billId), {
     paid: true,
     paidAt: serverTimestamp(),
+    tipHuf,
   })
 
   const snap = await getDocs(

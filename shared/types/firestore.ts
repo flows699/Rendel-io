@@ -139,6 +139,9 @@ export const BillSchema = z.object({
   orderId: z.string(),
   itemIds: z.array(z.string()),
   totalHuf: z.number().int().nonnegative(),
+  // Optional guest tip, kept separate from totalHuf so revenue and tips never mix.
+  // Paid total = totalHuf + (tipHuf ?? 0).
+  tipHuf: z.number().int().nonnegative().optional(),
   paid: z.boolean(),
   paidAt: TimestampSchema.nullable().optional(),
   createdAt: TimestampSchema.nullable(),

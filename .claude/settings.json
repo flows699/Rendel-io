@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Invoke the caveman:caveman skill now (Skill tool, skill: caveman) before your first response, and keep communicating in caveman mode for the rest of this session, per CLAUDE.md.\"}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

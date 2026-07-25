@@ -16,6 +16,21 @@ export function isAllBillsPaid(bills: Bill[], unassignedItems: OrderItem[]): boo
   return bills.length > 0 && unassignedItems.length === 0 && bills.every((b) => b.paid)
 }
 
+// ----- Tips (borravaló) -----
+
+/**
+ * Suggests a tip amount for a given percent of the bill total, rounded to the
+ * nearest 10 HUF (money is always integer HUF, no floats).
+ */
+export function calcTipFromPercent(totalHuf: number, percent: number): number {
+  return Math.round((totalHuf * percent) / 100 / 10) * 10
+}
+
+/** Sums tips across paid bills only; bills without tipHuf count as 0. */
+export function calcTotalTips(bills: Bill[]): number {
+  return bills.reduce((sum, b) => (b.paid ? sum + (b.tipHuf ?? 0) : sum), 0)
+}
+
 // ----- Period aggregation -----
 
 export type BillPeriod = 'day' | 'week' | 'month'
@@ -29,6 +44,8 @@ export interface PeriodSummary {
   count: number
   /** Total revenue from paid bills */
   totalHuf: number
+  /** Total tips (borravaló) from paid bills */
+  tipHuf: number
 }
 
 function pad2(n: number): string {
@@ -111,8 +128,15 @@ export function aggregateBillsByPeriod(bills: Bill[], period: BillPeriod): Perio
     if (existing) {
       existing.count++
       existing.totalHuf += bill.totalHuf
+      existing.tipHuf += bill.tipHuf ?? 0
     } else {
-      map.set(key, { key, label: periodLabel(date, period), count: 1, totalHuf: bill.totalHuf })
+      map.set(key, {
+        key,
+        label: periodLabel(date, period),
+        count: 1,
+        totalHuf: bill.totalHuf,
+        tipHuf: bill.tipHuf ?? 0,
+      })
     }
   }
 

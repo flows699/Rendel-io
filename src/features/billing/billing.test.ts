@@ -5,6 +5,8 @@ import {
   aggregateBillsByPeriod,
   calcItemsTotal,
   calcItemTotal,
+  calcTipFromPercent,
+  calcTotalTips,
   filterUnassignedItems,
   isAllBillsPaid,
   periodKey,
@@ -108,6 +110,43 @@ describe('isAllBillsPaid', () => {
   })
 })
 
+// ----- Tips (borravaló) -----
+
+describe('calcTipFromPercent', () => {
+  it('0% is always 0', () => expect(calcTipFromPercent(4500, 0)).toBe(0))
+  it('10% of 4500 rounds to nearest 10', () => expect(calcTipFromPercent(4500, 10)).toBe(450))
+  it('15% of 4500 rounds to nearest 10', () => {
+    // 4500 * 0.15 = 675 → already a multiple of 10? no, rounds to 680
+    expect(calcTipFromPercent(4500, 15)).toBe(680)
+  })
+  it('20% of 4500', () => expect(calcTipFromPercent(4500, 20)).toBe(900))
+  it('rounds a non-multiple-of-10 result', () => {
+    // 1333 * 0.10 = 133.3 → rounds to nearest 10 = 130
+    expect(calcTipFromPercent(1333, 10)).toBe(130)
+  })
+  it('zero total yields zero tip', () => expect(calcTipFromPercent(0, 20)).toBe(0))
+})
+
+describe('calcTotalTips', () => {
+  it('empty list returns 0', () => expect(calcTotalTips([])).toBe(0))
+  it('ignores unpaid bills', () => {
+    const bills = [makeBill({ paid: false, tipHuf: 500 })]
+    expect(calcTotalTips(bills)).toBe(0)
+  })
+  it('treats missing tipHuf as 0', () => {
+    const bills = [makeBill({ id: 'a', paid: true }), makeBill({ id: 'b', paid: true, tipHuf: 300 })]
+    expect(calcTotalTips(bills)).toBe(300)
+  })
+  it('sums tips across multiple paid bills', () => {
+    const bills = [
+      makeBill({ id: 'a', paid: true, tipHuf: 500 }),
+      makeBill({ id: 'b', paid: true, tipHuf: 250 }),
+      makeBill({ id: 'c', paid: false, tipHuf: 1000 }),
+    ]
+    expect(calcTotalTips(bills)).toBe(750)
+  })
+})
+
 // ----- periodKey -----
 
 describe('periodKey – day', () => {
@@ -158,8 +197,8 @@ describe('periodKey – month', () => {
 
 // ----- aggregateBillsByPeriod -----
 
-function paidBill(id: string, date: Date, totalHuf: number): Bill {
-  return makeBill({ id, paid: true, totalHuf, createdAt: ts(date) })
+function paidBill(id: string, date: Date, totalHuf: number, tipHuf = 0): Bill {
+  return makeBill({ id, paid: true, totalHuf, tipHuf, createdAt: ts(date) })
 }
 
 describe('aggregateBillsByPeriod', () => {
@@ -233,5 +272,23 @@ describe('aggregateBillsByPeriod', () => {
     expect(result[0]!.key).toBe('2026-05')
     expect(result[0]!.totalHuf).toBe(3000)
     expect(result[1]!.key).toBe('2026-04')
+  })
+  it('sums tipHuf per bucket alongside totalHuf', () => {
+    const bills = [
+      paidBill('a', new Date(2026, 4, 29, 10, 0), 1000, 100),
+      paidBill('b', new Date(2026, 4, 29, 20, 0), 2000, 250),
+    ]
+    const result = aggregateBillsByPeriod(bills, 'day')
+    expect(result).toHaveLength(1)
+    expect(result[0]!.totalHuf).toBe(3000)
+    expect(result[0]!.tipHuf).toBe(350)
+  })
+  it('treats bills without tipHuf as 0 in aggregation', () => {
+    const bills = [
+      paidBill('a', new Date(2026, 4, 29), 1000, 100),
+      makeBill({ id: 'b', paid: true, totalHuf: 500, createdAt: ts(new Date(2026, 4, 29)) }),
+    ]
+    const result = aggregateBillsByPeriod(bills, 'day')
+    expect(result[0]!.tipHuf).toBe(100)
   })
 })

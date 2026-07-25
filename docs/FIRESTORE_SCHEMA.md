@@ -135,7 +135,8 @@ Split into header + items subcollection so individual items can be updated react
   tableId: string;
   orderId: string;                           // bills belong to a single order
   itemIds: string[];                         // which OrderItems are on this bill (for splits)
-  totalHuf: number;
+  totalHuf: number;                          // sum of item snapshots ONLY — never includes the tip
+  tipHuf?: number;                           // optional guest tip (borravaló), set at payment time
   paid: boolean;
   paidAt?: Timestamp;
   createdAt: Timestamp;
@@ -143,6 +144,8 @@ Split into header + items subcollection so individual items can be updated react
 ```
 
 A single order can have multiple bills (számlabontás): each `OrderItem.billId` points to its bill. An OrderItem with no `billId` is not yet assigned to a bill.
+
+**Tips (`tipHuf`)**: kept separate from `totalHuf` so venue revenue and gratuities never mix — the amount actually collected is `totalHuf + tipHuf`. Set via `markBillPaid` when the waiter marks the bill paid; absent/`0` means no tip. See `DECISIONS.md` (2026-07-25).
 
 ---
 

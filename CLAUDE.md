@@ -103,6 +103,9 @@ These apply in **every** part of the codebase. Violations are bugs, not stylisti
 - Files: `kebab-case.ts` for utilities, `PascalCase.tsx` for components, `useCamelCase.ts` for hooks.
 - Imports: external → `@/...` and `@shared/...` → relative.
 - Comments explain **why**, not **what**.
+- **Always communicate using the caveman plugin.** Invoke the `caveman:caveman`
+  skill at the start of every session and keep responses in caveman mode
+  (full technical accuracy, ~75% fewer tokens).
 
 ---
 
