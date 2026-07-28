@@ -166,11 +166,13 @@ Ez a projekt **legkritikusabb mérföldköve** — itt fut a főbiztonság Cloud
 - [x] Futó számla — az asztal összes `served` tételének összege (valós idejű)
 - [x] "Számla kérése" → `Bill` dokumentum létrehozása, tételek hozzárendelése
 - [x] Számlabontás: tételeket lehet személyenként csoportosítani (drag or checkbox)
+- [x] Mennyiség szerinti számlabontás: egy `Sör ×3` sorból darabszám-léptetővel is bontható (pl. 2-1 arányban), a sor doc-ja kettévágódik, `groupUnassignedItems` visszaolvasztja megjelenítéskor
+- [x] Számla feloldása (fizetetlen számlánál): tételei visszakerülnek a kijelölhető listába, a számla törlődik
 - [x] Minden rész-számla összege külön látható
 - [x] "Fizetve" → `Bill.paid = true`, `Bill.paidAt = serverTimestamp()`
 - [x] Asztal felszabadul, ha minden Bill fizetve (`Table.status = 'free'`)
 
-**✓ Kész, ha:** 4 italt rendelsz, 2-2 arányban bontod számlára, mindkettőt fizetettre állítod, az asztal visszaáll szabadra.
+**✓ Kész, ha:** rendelsz 1× "Sör ×3" tételt, bontod 2-1 arányban két számlára, feloldod az egyiket, majd újra bontod és mindkettőt fizetettre állítod — az asztal visszaáll szabadra.
 
 ---
 

@@ -12,6 +12,95 @@ export function filterUnassignedItems(items: OrderItem[]): OrderItem[] {
   return items.filter((i) => !i.billId)
 }
 
+// ----- Per-unit splitting (mennyiség szerinti bontás) -----
+//
+// An OrderItem is one line ("Sör × 3"), not one unit — so a partial split
+// (2 of 3 beers onto bill A) requires shrinking the original doc's quantity
+// and creating a new doc for the remainder (see api.ts:createBill). After a
+// split, the same product/price can be spread across several docs; grouping
+// by productId+price re-merges them for display and gives planAllocation a
+// stable pool to consume from.
+
+export interface UnassignedGroup {
+  key: string
+  productId: string
+  productNameSnapshot: string
+  priceHufSnapshot: number
+  totalQuantity: number
+  /** Member docs, sorted by id for deterministic allocation. */
+  items: OrderItem[]
+}
+
+/** Groups still-unbilled items by product + snapshot price for display/allocation. */
+export function groupUnassignedItems(items: OrderItem[]): UnassignedGroup[] {
+  const map = new Map<string, UnassignedGroup>()
+  for (const item of filterUnassignedItems(items)) {
+    const key = `${item.productId}:${item.priceHufSnapshot}`
+    const existing = map.get(key)
+    if (existing) {
+      existing.totalQuantity += item.quantity
+      existing.items.push(item)
+    } else {
+      map.set(key, {
+        key,
+        productId: item.productId,
+        productNameSnapshot: item.productNameSnapshot,
+        priceHufSnapshot: item.priceHufSnapshot,
+        totalQuantity: item.quantity,
+        items: [item],
+      })
+    }
+  }
+  for (const group of map.values()) {
+    group.items.sort((a, b) => a.id.localeCompare(b.id))
+  }
+  return Array.from(map.values())
+}
+
+export interface AllocationPlan {
+  /** Docs consumed in full — their billId gets set, quantity untouched. */
+  wholeItemIds: string[]
+  /** At most one doc split: `take` goes to the new bill, `remain` stays on the original. */
+  partial?: { itemId: string; take: number; remain: number }
+}
+
+/**
+ * Picks which docs in `items` cover `quantity`: whole docs first (in the
+ * given order), splitting at most one doc for the remainder. `quantity` is
+ * clamped to the pool's total. Pass `group.items` for a deterministic plan.
+ */
+export function planAllocation(items: OrderItem[], quantity: number): AllocationPlan {
+  const total = items.reduce((sum, i) => sum + i.quantity, 0)
+  let remaining = Math.max(0, Math.min(quantity, total))
+
+  const wholeItemIds: string[] = []
+  let partial: AllocationPlan['partial']
+
+  for (const item of items) {
+    if (remaining <= 0) break
+    if (item.quantity <= remaining) {
+      wholeItemIds.push(item.id)
+      remaining -= item.quantity
+    } else {
+      partial = { itemId: item.id, take: remaining, remain: item.quantity - remaining }
+      remaining = 0
+    }
+  }
+
+  return partial ? { wholeItemIds, partial } : { wholeItemIds }
+}
+
+/** Sum of the chosen per-group quantities, priced from each group's snapshot. */
+export function calcSelectionTotal(
+  groups: UnassignedGroup[],
+  selection: Record<string, number>,
+): number {
+  return groups.reduce((sum, g) => {
+    const n = Math.max(0, Math.min(selection[g.key] ?? 0, g.totalQuantity))
+    return sum + g.priceHufSnapshot * n
+  }, 0)
+}
+
 export function isAllBillsPaid(bills: Bill[], unassignedItems: OrderItem[]): boolean {
   return bills.length > 0 && unassignedItems.length === 0 && bills.every((b) => b.paid)
 }

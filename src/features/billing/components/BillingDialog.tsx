@@ -12,46 +12,78 @@ import { Input } from '@/components/ui/input'
 import { formatHuf } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Bill, OrderItem } from '@shared/types/firestore'
-import { createBill, markBillPaid } from '../api'
+import { createBill, markBillPaid, releaseBill, type BillLineSelection } from '../api'
 import { useBills } from '../hooks/useBills'
-import { calcTipFromPercent } from '../utils'
+import {
+  calcSelectionTotal,
+  calcTipFromPercent,
+  groupUnassignedItems,
+  type UnassignedGroup,
+} from '../utils'
 
 const TIP_PERCENTS = [0, 10, 15, 20] as const
 
-function UnassignedItem({
-  item,
-  selected,
-  onToggle,
+/** Per-row quantity stepper — how many of a grouped, still-unbilled line go on the new bill. */
+function SplitLineRow({
+  group,
+  quantity,
+  onChange,
 }: {
-  item: OrderItem
-  selected: boolean
-  onToggle: () => void
+  group: UnassignedGroup
+  quantity: number
+  onChange: (quantity: number) => void
 }) {
+  const selected = quantity > 0
+
+  function step(delta: number) {
+    onChange(Math.max(0, Math.min(group.totalQuantity, quantity + delta)))
+  }
+
   return (
-    <button
-      type="button"
-      onClick={onToggle}
+    <div
       className={cn(
-        'flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors',
-        selected
-          ? 'border-primary bg-primary/5'
-          : 'border-border hover:bg-accent',
+        'flex w-full items-center gap-2 rounded-lg border px-3 py-2',
+        selected ? 'border-primary bg-primary/5' : 'border-border',
       )}
     >
-      <span
-        className={cn(
-          'flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs',
-          selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground',
-        )}
+      <button
+        type="button"
+        onClick={() => onChange(selected ? 0 : group.totalQuantity)}
+        className="flex-1 text-left text-sm"
       >
-        {selected && '✓'}
+        {group.productNameSnapshot}
+      </button>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="h-11 w-11"
+          disabled={quantity === 0}
+          onClick={() => step(-1)}
+          aria-label="Eggyel kevesebb"
+        >
+          −
+        </Button>
+        <span className="w-14 shrink-0 text-center text-sm tabular-nums">
+          {quantity} / {group.totalQuantity}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="h-11 w-11"
+          disabled={quantity === group.totalQuantity}
+          onClick={() => step(1)}
+          aria-label="Eggyel több"
+        >
+          +
+        </Button>
+      </div>
+      <span className="w-20 shrink-0 text-right tabular-nums text-sm font-medium">
+        {formatHuf(group.priceHufSnapshot * quantity)}
       </span>
-      <span className="flex-1 text-sm">{item.productNameSnapshot}</span>
-      <span className="shrink-0 tabular-nums text-xs text-muted-foreground">×{item.quantity}</span>
-      <span className="shrink-0 tabular-nums text-sm font-medium">
-        {formatHuf(item.priceHufSnapshot * item.quantity)}
-      </span>
-    </button>
+    </div>
   )
 }
 
@@ -59,16 +91,16 @@ function BillCard({
   bill,
   items,
   index,
-  tableId,
   orderId,
 }: {
   bill: Bill
   items: OrderItem[]
   index: number
-  tableId: string
   orderId: string
 }) {
   const [paying, setPaying] = useState(false)
+  const [releasing, setReleasing] = useState(false)
+  const [confirmingRelease, setConfirmingRelease] = useState(false)
   const [selectedPercent, setSelectedPercent] = useState<number>(0)
   const [customTip, setCustomTip] = useState('')
 
@@ -87,12 +119,25 @@ function BillCard({
   async function handlePay() {
     setPaying(true)
     try {
-      await markBillPaid(bill.id, tableId, orderId, tipHuf)
+      await markBillPaid(bill.id, bill.tableId, orderId, tipHuf)
       toast.success(`${index}. számla kifizetve`)
     } catch {
       toast.error('Hiba a fizetés rögzítésekor')
     } finally {
       setPaying(false)
+    }
+  }
+
+  async function handleRelease() {
+    setReleasing(true)
+    try {
+      await releaseBill(bill.id, orderId)
+      toast.success('Számla feloldva')
+    } catch {
+      toast.error('Hiba a számla feloldásakor')
+    } finally {
+      setReleasing(false)
+      setConfirmingRelease(false)
     }
   }
 
@@ -166,6 +211,44 @@ function BillCard({
           </li>
         ))}
       </ul>
+
+      {!bill.paid && (
+        <div className="mt-3 border-t pt-2">
+          {confirmingRelease ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">Biztosan feloldja?</span>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8"
+                  disabled={releasing}
+                  onClick={() => setConfirmingRelease(false)}
+                >
+                  Mégse
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="h-8"
+                  disabled={releasing}
+                  onClick={handleRelease}
+                >
+                  {releasing ? 'Feloldás…' : 'Igen, feloldás'}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingRelease(true)}
+              className="text-xs text-muted-foreground hover:text-destructive hover:underline"
+            >
+              Feloldás
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -187,16 +270,14 @@ export function BillingDialog({
   servedItems,
   onOrderClosed,
 }: BillingDialogProps) {
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selection, setSelection] = useState<Record<string, number>>({})
   const [creating, setCreating] = useState(false)
   const { bills } = useBills(orderId)
 
-  const unassignedItems = servedItems.filter((i) => !i.billId)
-  const selectedItems = unassignedItems.filter((i) => selectedIds.has(i.id))
-  const selectedTotal = selectedItems.reduce(
-    (sum, i) => sum + i.priceHufSnapshot * i.quantity,
-    0,
-  )
+  const groups = groupUnassignedItems(servedItems)
+  const unassignedItems = groups.flatMap((g) => g.items)
+  const selectedTotal = calcSelectionTotal(groups, selection)
+  const hasSelection = Object.values(selection).some((n) => n > 0)
   const servedTotal = servedItems.reduce(
     (sum, i) => sum + i.priceHufSnapshot * i.quantity,
     0,
@@ -210,29 +291,45 @@ export function BillingDialog({
     }
   }, [allBillsPaid, onOrderClosed])
 
-  function toggleItem(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
+  // A group can disappear (fully billed) or shrink between renders — drop
+  // stale/out-of-range selections rather than let them point at nothing.
+  useEffect(() => {
+    setSelection((prev) => {
+      let changed = false
+      const next: Record<string, number> = {}
+      for (const g of groups) {
+        const n = prev[g.key]
+        if (n === undefined) continue
+        const clamped = Math.max(0, Math.min(n, g.totalQuantity))
+        if (clamped > 0) next[g.key] = clamped
+        if (clamped !== n) changed = true
+      }
+      return changed ? next : prev
     })
+  }, [groups])
+
+  function setGroupQuantity(key: string, quantity: number) {
+    setSelection((prev) => ({ ...prev, [key]: quantity }))
   }
 
   function selectAll() {
-    setSelectedIds(new Set(unassignedItems.map((i) => i.id)))
+    setSelection(Object.fromEntries(groups.map((g) => [g.key, g.totalQuantity])))
   }
 
   function clearSelection() {
-    setSelectedIds(new Set())
+    setSelection({})
   }
 
   async function handleCreateBill() {
-    if (selectedItems.length === 0) return
+    const selections: BillLineSelection[] = groups
+      .map((group) => ({ group, quantity: selection[group.key] ?? 0 }))
+      .filter((s) => s.quantity > 0)
+    if (selections.length === 0) return
+
     setCreating(true)
     try {
-      await createBill(tableId, orderId, selectedItems)
-      setSelectedIds(new Set())
+      await createBill(tableId, orderId, selections)
+      setSelection({})
       toast.success('Számla létrehozva')
     } catch {
       toast.error('Hiba a számla létrehozásakor')
@@ -253,7 +350,7 @@ export function BillingDialog({
         </DialogHeader>
 
         <div className="space-y-5">
-          {unassignedItems.length > 0 && (
+          {groups.length > 0 && (
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-semibold">Tételek kijelölése</p>
@@ -265,7 +362,7 @@ export function BillingDialog({
                   >
                     Összes
                   </button>
-                  {selectedIds.size > 0 && (
+                  {hasSelection && (
                     <button
                       type="button"
                       onClick={clearSelection}
@@ -278,24 +375,24 @@ export function BillingDialog({
               </div>
 
               <div className="space-y-1.5">
-                {unassignedItems.map((item) => (
-                  <UnassignedItem
-                    key={item.id}
-                    item={item}
-                    selected={selectedIds.has(item.id)}
-                    onToggle={() => toggleItem(item.id)}
+                {groups.map((group) => (
+                  <SplitLineRow
+                    key={group.key}
+                    group={group}
+                    quantity={selection[group.key] ?? 0}
+                    onChange={(n) => setGroupQuantity(group.key, n)}
                   />
                 ))}
               </div>
 
               <Button
                 className="mt-3 w-full"
-                disabled={selectedItems.length === 0 || creating}
+                disabled={!hasSelection || creating}
                 onClick={handleCreateBill}
               >
                 {creating
                   ? 'Létrehozás…'
-                  : selectedItems.length > 0
+                  : hasSelection
                     ? `Új számla — ${formatHuf(selectedTotal)}`
                     : 'Jelöljön ki tételeket'}
               </Button>
@@ -312,7 +409,6 @@ export function BillingDialog({
                     bill={bill}
                     index={i + 1}
                     items={servedItems.filter((item) => bill.itemIds.includes(item.id))}
-                    tableId={tableId}
                     orderId={orderId}
                   />
                 ))}

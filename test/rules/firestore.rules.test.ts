@@ -10,6 +10,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
+import { deleteField } from 'firebase/firestore'
 import { afterAll, afterEach, beforeAll, describe, it } from 'vitest'
 
 const PROJECT_ID = 'demo-rendel-io'
@@ -313,6 +314,178 @@ describe('/orders/{id}/items', () => {
       ctx('waiter').firestore().doc('orders/o1/items/item3').update({ status: 'served' }),
     )
   })
+
+  // ── per-unit bill splitting: shrinking quantity + billId on served items ──
+  //
+  // createBill/releaseBill (src/features/billing/api.ts) never write billId and
+  // quantity in the same call — attach (billId-only), shrink (quantity-only, while
+  // still unbilled) and detach (billId-only, clearing) are three separate rule
+  // branches. A doc that already carries billId is frozen: its quantity can never
+  // be touched again, so a bill's totalHuf can never drift from the docs it cites.
+
+  it('waiter can attach an unbilled served item to a bill (billId-only)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split1').set({ status: 'served', quantity: 3 })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('orders/o1/items/split1').update({ billId: 'bill-x' }),
+    )
+  })
+
+  it('waiter can shrink the unbilled remainder left behind by a partial split', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split1b').set({ status: 'served', quantity: 3 })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('orders/o1/items/split1b').update({ quantity: 1 }),
+    )
+  })
+
+  it('waiter cannot shrink quantity on an item that already has a billId (frozen once billed)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split1c').set({
+        status: 'served',
+        quantity: 3,
+        billId: 'bill-x',
+      })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/split1c').update({ quantity: 1 }),
+    )
+  })
+
+  it('waiter can clear billId when the referenced bill is unpaid (feloldás)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/bill-x').set({ orderId: 'o1', paid: false })
+      await env.firestore().doc('orders/o1/items/split2').set({
+        status: 'served',
+        quantity: 2,
+        billId: 'bill-x',
+      })
+    })
+    await assertSucceeds(
+      ctx('waiter')
+        .firestore()
+        .doc('orders/o1/items/split2')
+        .update({ billId: deleteField() }),
+    )
+  })
+
+  it('waiter cannot clear billId when the referenced bill is paid', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/bill-paid').set({ orderId: 'o1', paid: true })
+      await env.firestore().doc('orders/o1/items/split2b').set({
+        status: 'served',
+        quantity: 2,
+        billId: 'bill-paid',
+      })
+    })
+    await assertFails(
+      ctx('waiter')
+        .firestore()
+        .doc('orders/o1/items/split2b')
+        .update({ billId: deleteField() }),
+    )
+  })
+
+  it('waiter cannot grow quantity on a served item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split3').set({ status: 'served', quantity: 2 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/split3').update({ quantity: 3 }),
+    )
+  })
+
+  it('waiter cannot shrink quantity to zero', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split3b').set({ status: 'served', quantity: 2 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/split3b').update({ quantity: 0 }),
+    )
+  })
+
+  it('waiter cannot change priceHufSnapshot while splitting', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split4').set({
+        status: 'served',
+        quantity: 3,
+        priceHufSnapshot: 700,
+      })
+    })
+    await assertFails(
+      ctx('waiter')
+        .firestore()
+        .doc('orders/o1/items/split4')
+        .update({ quantity: 1, priceHufSnapshot: 100 }),
+    )
+  })
+
+  it('waiter cannot re-point billId from one bill straight to another in one write', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split4b').set({
+        status: 'served',
+        quantity: 2,
+        billId: 'bill-a',
+      })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/split4b').update({ billId: 'bill-b' }),
+    )
+  })
+
+  it('bartender cannot split a served item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split5').set({ status: 'served', quantity: 2 })
+    })
+    await assertFails(
+      ctx('bartender').firestore().doc('orders/o1/items/split5').update({ quantity: 1 }),
+    )
+  })
+
+  it('waiter can create a served item with a positive price/quantity (from a split)', async () => {
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('orders/o1/items/newsplit').set({
+        productId: 'p1',
+        productNameSnapshot: 'Beer',
+        priceHufSnapshot: 700,
+        quantity: 2,
+        status: 'served',
+        createdAt: null,
+      }),
+    )
+  })
+
+  it('cannot create an item with zero quantity or non-positive price', async () => {
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/bad1').set({
+        productId: 'p1',
+        priceHufSnapshot: 700,
+        quantity: 0,
+        status: 'new',
+      }),
+    )
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/bad2').set({
+        productId: 'p1',
+        priceHufSnapshot: 0,
+        quantity: 1,
+        status: 'new',
+      }),
+    )
+  })
+
+  it('cannot create an item directly in ready/in_progress status', async () => {
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/bad3').set({
+        productId: 'p1',
+        priceHufSnapshot: 700,
+        quantity: 1,
+        status: 'ready',
+      }),
+    )
+  })
 })
 
 // ── collectionGroup('items') — Kanban board query ────────────────────────────
@@ -359,11 +532,37 @@ describe('/bills', () => {
     )
   })
 
-  it('nobody can delete bills', async () => {
+  it('waiter and admin can delete an unpaid bill (releasing a bad split)', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false })
+      await env.firestore().doc('bills/b2').set({ orderId: 'o1', paid: false })
+    })
+    await assertSucceeds(ctx('waiter').firestore().doc('bills/b1').delete())
+    await assertSucceeds(ctx('admin').firestore().doc('bills/b2').delete())
+  })
+
+  it('nobody can delete a paid bill', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: true })
     })
     await assertFails(ctx('admin').firestore().doc('bills/b1').delete())
     await assertFails(ctx('waiter').firestore().doc('bills/b1').delete())
+  })
+
+  it('waiter can mark an unpaid bill as paid', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false, totalHuf: 1000 })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('bills/b1').update({ paid: true, tipHuf: 100 }),
+    )
+  })
+
+  it('nobody can update a paid bill', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: true, totalHuf: 1000 })
+    })
+    await assertFails(ctx('waiter').firestore().doc('bills/b1').update({ tipHuf: 200 }))
+    await assertFails(ctx('admin').firestore().doc('bills/b1').update({ tipHuf: 200 }))
   })
 })

@@ -36,7 +36,10 @@ function BillView({ table, onClose, tablesBasePath }: Props) {
   const navigate = useNavigate()
   const { order } = useActiveOrder(table.id)
   const { items } = useOrderItems(order?.id ?? null)
-  const servedItems = items.filter((i) => i.status === 'served' && !i.billId)
+  // BillingDialog derives its own unbilled pool via groupUnassignedItems and
+  // needs every served item (including already-billed ones) to render each
+  // BillCard's item list — filtering !i.billId here left every card empty.
+  const servedItems = items.filter((i) => i.status === 'served')
 
   if (!order) {
     return (

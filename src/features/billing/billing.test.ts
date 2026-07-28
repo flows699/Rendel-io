@@ -5,11 +5,14 @@ import {
   aggregateBillsByPeriod,
   calcItemsTotal,
   calcItemTotal,
+  calcSelectionTotal,
   calcTipFromPercent,
   calcTotalTips,
   filterUnassignedItems,
+  groupUnassignedItems,
   isAllBillsPaid,
   periodKey,
+  planAllocation,
 } from './utils'
 
 /** Minimal Timestamp stub — only toDate() is needed by the aggregation logic. */
@@ -70,6 +73,117 @@ describe('calcItemsTotal', () => {
     ]
     const all = [...groupA, ...groupB]
     expect(calcItemsTotal(groupA) + calcItemsTotal(groupB)).toBe(calcItemsTotal(all))
+  })
+})
+
+describe('groupUnassignedItems', () => {
+  it('empty input returns empty', () => {
+    expect(groupUnassignedItems([])).toEqual([])
+  })
+  it('single item forms one group', () => {
+    const groups = groupUnassignedItems([makeItem({ id: 'a1', quantity: 2 })])
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ totalQuantity: 2, productId: 'prod-1' })
+  })
+  it('two docs of the same product + same price merge into one group', () => {
+    const items = [
+      makeItem({ id: 'a1', productId: 'prod-1', priceHufSnapshot: 1500, quantity: 1 }),
+      makeItem({ id: 'a2', productId: 'prod-1', priceHufSnapshot: 1500, quantity: 2 }),
+    ]
+    const groups = groupUnassignedItems(items)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.totalQuantity).toBe(3)
+    expect(groups[0]!.items.map((i) => i.id)).toEqual(['a1', 'a2'])
+  })
+  it('same product with a different snapshot price stays a separate group', () => {
+    const items = [
+      makeItem({ id: 'a1', productId: 'prod-1', priceHufSnapshot: 1500, quantity: 1 }),
+      makeItem({ id: 'a2', productId: 'prod-1', priceHufSnapshot: 1800, quantity: 1 }),
+    ]
+    expect(groupUnassignedItems(items)).toHaveLength(2)
+  })
+  it('different products stay separate groups', () => {
+    const items = [
+      makeItem({ id: 'a1', productId: 'prod-1' }),
+      makeItem({ id: 'a2', productId: 'prod-2' }),
+    ]
+    expect(groupUnassignedItems(items)).toHaveLength(2)
+  })
+  it('excludes items already assigned to a bill', () => {
+    const items = [
+      makeItem({ id: 'a1', billId: 'bill-1' }),
+      makeItem({ id: 'a2' }),
+    ]
+    const groups = groupUnassignedItems(items)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.items[0]!.id).toBe('a2')
+  })
+  it('sorts member docs by id for deterministic allocation', () => {
+    const items = [
+      makeItem({ id: 'z9', productId: 'prod-1' }),
+      makeItem({ id: 'a1', productId: 'prod-1' }),
+    ]
+    expect(groupUnassignedItems(items)[0]!.items.map((i) => i.id)).toEqual(['a1', 'z9'])
+  })
+})
+
+describe('planAllocation', () => {
+  it('quantity 0 returns an empty plan', () => {
+    const items = [makeItem({ id: 'a1', quantity: 3 })]
+    expect(planAllocation(items, 0)).toEqual({ wholeItemIds: [] })
+  })
+  it('quantity equal to the pool total consumes every doc whole', () => {
+    const items = [makeItem({ id: 'a1', quantity: 2 }), makeItem({ id: 'a2', quantity: 3 })]
+    expect(planAllocation(items, 5)).toEqual({ wholeItemIds: ['a1', 'a2'] })
+  })
+  it('quantity smaller than the first doc splits it, no whole docs taken', () => {
+    const items = [makeItem({ id: 'a1', quantity: 3 })]
+    expect(planAllocation(items, 2)).toEqual({
+      wholeItemIds: [],
+      partial: { itemId: 'a1', take: 2, remain: 1 },
+    })
+  })
+  it('quantity spanning two docs takes the first whole and splits the second', () => {
+    const items = [makeItem({ id: 'a1', quantity: 2 }), makeItem({ id: 'a2', quantity: 3 })]
+    expect(planAllocation(items, 3)).toEqual({
+      wholeItemIds: ['a1'],
+      partial: { itemId: 'a2', take: 1, remain: 2 },
+    })
+  })
+  it('quantity landing exactly on a doc boundary needs no split', () => {
+    const items = [makeItem({ id: 'a1', quantity: 2 }), makeItem({ id: 'a2', quantity: 3 })]
+    expect(planAllocation(items, 2)).toEqual({ wholeItemIds: ['a1'] })
+  })
+  it('quantity larger than the pool is clamped to the total', () => {
+    const items = [makeItem({ id: 'a1', quantity: 2 })]
+    expect(planAllocation(items, 99)).toEqual({ wholeItemIds: ['a1'] })
+  })
+  it('single doc with quantity 1, requesting 1 takes it whole', () => {
+    const items = [makeItem({ id: 'a1', quantity: 1 })]
+    expect(planAllocation(items, 1)).toEqual({ wholeItemIds: ['a1'] })
+  })
+})
+
+describe('calcSelectionTotal', () => {
+  it('empty selection returns 0', () => {
+    const groups = groupUnassignedItems([makeItem({ id: 'a1', quantity: 3 })])
+    expect(calcSelectionTotal(groups, {})).toBe(0)
+  })
+  it('sums the chosen quantity per group at its snapshot price', () => {
+    const items = [
+      makeItem({ id: 'a1', productId: 'prod-1', priceHufSnapshot: 1500, quantity: 3 }),
+      makeItem({ id: 'b1', productId: 'prod-2', priceHufSnapshot: 900, quantity: 2 }),
+    ]
+    const groups = groupUnassignedItems(items)
+    const selection = { [groups[0]!.key]: 2, [groups[1]!.key]: 1 }
+    expect(calcSelectionTotal(groups, selection)).toBe(1500 * 2 + 900 * 1)
+  })
+  it('an invariant: splitting a line 1-and-N sums back to the unsplit total', () => {
+    const items = [makeItem({ id: 'a1', productId: 'prod-1', priceHufSnapshot: 1500, quantity: 3 })]
+    const groups = groupUnassignedItems(items)
+    const billATotal = calcSelectionTotal(groups, { [groups[0]!.key]: 1 })
+    const billBTotal = calcSelectionTotal(groups, { [groups[0]!.key]: 2 })
+    expect(billATotal + billBTotal).toBe(calcItemsTotal(items))
   })
 })
 

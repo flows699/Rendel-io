@@ -126,6 +126,8 @@ Split into header + items subcollection so individual items can be updated react
 
 **Why snapshots?** If a product's price changes after an order is placed, the order amount must NOT change. Snapshot price and name at OrderItem creation.
 
+**Per-unit bill splitting**: a `served` line's `quantity` may only ever be *decreased*, and only while the doc is still unbilled (`!billId`) — a doc that already carries a `billId` is frozen and can never have its quantity touched again. Splitting a line across bills (e.g. `Sör ×3` → 2 on one bill, 1 on another) shrinks the original doc's `quantity` to the unbilled remainder and creates a **sibling document** for the billed part, carrying the same `productId` / `productNameSnapshot` / `priceHufSnapshot` / `completedAt` / `completedBy` and the original's `createdAt` (not a fresh `serverTimestamp()` — it's the same ordering event, re-expressed as two docs). `Σ quantity` across the sibling docs is conserved. `billId` is **absent** when unassigned, never `null` — clearing it uses `deleteField()`, since the Zod field is `.optional()` not `.nullable()`. See `DECISIONS.md` (2026-07-28).
+
 ---
 
 ## `/bills/{billId}`
@@ -146,6 +148,8 @@ Split into header + items subcollection so individual items can be updated react
 A single order can have multiple bills (számlabontás): each `OrderItem.billId` points to its bill. An OrderItem with no `billId` is not yet assigned to a bill.
 
 **Tips (`tipHuf`)**: kept separate from `totalHuf` so venue revenue and gratuities never mix — the amount actually collected is `totalHuf + tipHuf`. Set via `markBillPaid` when the waiter marks the bill paid; absent/`0` means no tip. See `DECISIONS.md` (2026-07-25).
+
+**Immutability**: `itemIds` and `totalHuf` are write-once — a legitimate update only ever touches `paid` / `paidAt` / `tipHuf` (enforced in `firestore.rules`). An unpaid bill can be **deleted** (`releaseBill`, "feloldás") to fix a bad split: its items' `billId` is cleared and they return to the unbilled pool. A `paid` bill is final — it can never be updated, deleted, or have its items detached again.
 
 ---
 

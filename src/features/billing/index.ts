@@ -1,6 +1,14 @@
 export { BillingDialog } from './components/BillingDialog'
-export { createBill, markBillPaid } from './api'
+export { createBill, markBillPaid, releaseBill } from './api'
+export type { BillLineSelection } from './api'
 export { useBills } from './hooks/useBills'
 export { useAllBills } from './hooks/useAllBills'
-export { aggregateBillsByPeriod, calcTotalTips, periodKey } from './utils'
-export type { BillPeriod, PeriodSummary } from './utils'
+export {
+  aggregateBillsByPeriod,
+  calcSelectionTotal,
+  calcTotalTips,
+  groupUnassignedItems,
+  periodKey,
+  planAllocation,
+} from './utils'
+export type { AllocationPlan, BillPeriod, PeriodSummary, UnassignedGroup } from './utils'

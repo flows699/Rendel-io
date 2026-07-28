@@ -61,7 +61,17 @@ service cloud.firestore {
 
       match /items/{itemId} {
         allow read:   if isSignedIn();
-        allow create: if isOneOf(['waiter', 'admin']);
+        // NOTE: create is intentionally not price/quantity-constrained beyond
+        // this — see docs/DECISIONS.md (2026-07-28) for the accepted tradeoff:
+        // a waiter could in principle fabricate a `served` item with a made-up
+        // price, but this never touches stock (completeOrderItem never runs on
+        // it) and only inflates a bill, not steals inventory.
+        allow create: if isOneOf(['waiter', 'admin']) &&
+                         request.resource.data.quantity is int &&
+                         request.resource.data.quantity > 0 &&
+                         request.resource.data.priceHufSnapshot is int &&
+                         request.resource.data.priceHufSnapshot > 0 &&
+                         request.resource.data.status in ['new', 'served'];
 
         // Bartender cannot directly set status='ready' — must use completeOrderItem function.
         // Waiter can mark a 'ready' item as 'served' when delivered to the table.
@@ -76,10 +86,37 @@ service cloud.firestore {
           resource.data.status == 'ready' &&
           request.resource.data.status == 'served'
         ) || (
-          // Allow attaching to a bill (billId assignment)
+          // Split step 1: attach a not-yet-billed served line to a new bill.
+          // createBill only ever writes billId on a whole item — never together
+          // with quantity — so this branch is billId-only.
           isOneOf(['waiter', 'admin']) &&
-          resource.data.status in ['served'] &&
-          request.resource.data.diff(resource.data).affectedKeys() == ['billId'].toSet()
+          resource.data.status == 'served' &&
+          !('billId' in resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys() == ['billId'].toSet() &&
+          request.resource.data.billId is string
+        ) || (
+          // Split step 2: shrink the UNBILLED remainder left behind by a partial
+          // split (számlabontás). Frozen once billed — a doc that already carries
+          // a billId can never have its quantity touched again here, so a bill's
+          // totalHuf can never drift from the docs it references.
+          isOneOf(['waiter', 'admin']) &&
+          resource.data.status == 'served' &&
+          !('billId' in resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys() == ['quantity'].toSet() &&
+          request.resource.data.quantity is int &&
+          request.resource.data.quantity > 0 &&
+          request.resource.data.quantity < resource.data.quantity
+        ) || (
+          // Feloldás: detach a served line from an UNPAID bill. Requires reading
+          // the bill so a settled bill's item linkage can never be torn loose —
+          // its totalHuf/paid history must stay truthful. releaseBill also
+          // guards this client-side, but a forged direct write must not bypass it.
+          isOneOf(['waiter', 'admin']) &&
+          resource.data.status == 'served' &&
+          'billId' in resource.data &&
+          request.resource.data.diff(resource.data).affectedKeys() == ['billId'].toSet() &&
+          !('billId' in request.resource.data) &&
+          get(/databases/$(db)/documents/bills/$(resource.data.billId)).data.paid == false
         ) || (
           // Bartender/admin moves item to in_progress
           // Admin gets this right for dev/ops override (see DECISIONS.md)
@@ -93,12 +130,20 @@ service cloud.firestore {
       }
     }
 
-    // /bills — waiter creates and updates payment status
+    // /bills — waiter creates and updates payment status.
+    // A paid bill is final: no further update, delete, or release (see markBillPaid /
+    // releaseBill in src/features/billing/api.ts). resource.data is the pre-write
+    // state, so the false → true `paid` transition made by markBillPaid still passes.
     match /bills/{id} {
       allow read:   if isSignedIn();
-      allow create: if isOneOf(['waiter', 'admin']);
-      allow update: if isOneOf(['waiter', 'admin']);
-      allow delete: if false;
+      allow create: if isOneOf(['waiter', 'admin']) && request.resource.data.paid == false;
+      // itemIds/totalHuf are write-once: releaseBill deletes the whole bill instead
+      // of editing it, so a legitimate update only ever touches paid/paidAt/tipHuf.
+      allow update: if isOneOf(['waiter', 'admin']) &&
+                       resource.data.paid == false &&
+                       request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['paid', 'paidAt', 'tipHuf']);
+      allow delete: if isOneOf(['waiter', 'admin']) && resource.data.paid == false;
     }
   }
 }
