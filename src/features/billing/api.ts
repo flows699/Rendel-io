@@ -6,7 +6,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  updateDoc,
   where,
 } from 'firebase/firestore'
 import { billConverter, orderItemConverter } from '@/lib/firebase/converters'
@@ -154,33 +153,38 @@ export async function markBillPaid(
   orderId: string,
   tipHuf = 0,
 ): Promise<void> {
-  await updateDoc(doc(db, 'bills', billId), {
-    paid: true,
-    paidAt: serverTimestamp(),
-    tipHuf,
-  })
-
+  // The sibling bill ids are collected outside the transaction because the
+  // client SDK cannot run a query inside one. Their *state* is read inside it,
+  // so two waiters paying the last two bills at the same time force a retry
+  // instead of both observing "not all paid" and stranding the table as occupied.
   const snap = await getDocs(
     query(
       collection(db, 'bills').withConverter(billConverter),
       where('orderId', '==', orderId),
     ),
   )
-  // Re-read after our write to get the latest state; treat the just-paid bill as paid
-  const allPaid = snap.docs.every((d) => {
-    const bill = d.data()
-    return bill.id === billId ? true : bill.paid
-  })
+  const otherBillIds = snap.docs.map((d) => d.id).filter((id) => id !== billId)
 
-  if (allPaid) {
-    // Atomic: both writes must succeed together so a table can never be
-    // stranded as 'occupied' with no matching open order.
-    await runTransaction(db, async (tx) => {
+  await runTransaction(db, async (tx) => {
+    // All reads before writes (Firestore transaction rule).
+    const otherSnaps = await Promise.all(
+      otherBillIds.map((id) => tx.get(doc(db, 'bills', id).withConverter(billConverter))),
+    )
+    // The bill being settled right now counts as paid.
+    const allPaid = otherSnaps.every((s) => s.data()?.paid === true)
+
+    tx.update(doc(db, 'bills', billId), {
+      paid: true,
+      paidAt: serverTimestamp(),
+      tipHuf,
+    })
+
+    if (allPaid) {
       tx.update(doc(db, 'orders', orderId), {
         status: 'closed',
         updatedAt: serverTimestamp(),
       })
       tx.update(doc(db, 'tables', tableId), { status: 'free' })
-    })
-  }
+    }
+  })
 }
