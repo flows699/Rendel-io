@@ -154,7 +154,7 @@ function BillCard({
           ) : (
             <Button
               size="sm"
-              className="h-8 bg-green-600 hover:bg-green-700 text-white"
+              className="h-11 bg-green-600 hover:bg-green-700 text-white"
               disabled={paying}
               onClick={handlePay}
             >
@@ -180,7 +180,7 @@ function BillCard({
                 type="button"
                 onClick={() => selectPercent(percent)}
                 className={cn(
-                  'h-9 shrink-0 rounded-md border px-3 text-xs font-medium transition-colors',
+                  'h-11 shrink-0 rounded-md border px-3 text-xs font-medium transition-colors',
                   !isCustom && selectedPercent === percent
                     ? 'border-primary bg-primary/10 text-primary'
                     : 'border-border text-muted-foreground hover:bg-accent',
@@ -197,7 +197,7 @@ function BillCard({
               placeholder="Egyéni Ft"
               value={customTip}
               onChange={(e) => setCustomTip(e.target.value)}
-              className="h-9 w-28"
+              className="h-11 w-28"
             />
           </div>
         </div>
@@ -221,7 +221,7 @@ function BillCard({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-8"
+                  className="h-11"
                   disabled={releasing}
                   onClick={() => setConfirmingRelease(false)}
                 >
@@ -230,7 +230,7 @@ function BillCard({
                 <Button
                   size="sm"
                   variant="destructive"
-                  className="h-8"
+                  className="h-11"
                   disabled={releasing}
                   onClick={handleRelease}
                 >
@@ -242,7 +242,7 @@ function BillCard({
             <button
               type="button"
               onClick={() => setConfirmingRelease(true)}
-              className="text-xs text-muted-foreground hover:text-destructive hover:underline"
+              className="min-h-11 px-2 text-xs text-muted-foreground hover:text-destructive hover:underline"
             >
               Feloldás
             </button>
@@ -358,7 +358,7 @@ export function BillingDialog({
                   <button
                     type="button"
                     onClick={selectAll}
-                    className="text-xs text-primary hover:underline"
+                    className="min-h-11 px-2 text-xs text-primary hover:underline"
                   >
                     Összes
                   </button>
@@ -366,7 +366,7 @@ export function BillingDialog({
                     <button
                       type="button"
                       onClick={clearSelection}
-                      className="text-xs text-muted-foreground hover:underline"
+                      className="min-h-11 px-2 text-xs text-muted-foreground hover:underline"
                     >
                       Törlés
                     </button>
@@ -386,7 +386,7 @@ export function BillingDialog({
               </div>
 
               <Button
-                className="mt-3 w-full"
+                className="mt-3 h-11 w-full"
                 disabled={!hasSelection || creating}
                 onClick={handleCreateBill}
               >

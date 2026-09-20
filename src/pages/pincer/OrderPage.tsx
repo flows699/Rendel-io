@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BillingDialog } from '@/features/billing'
@@ -10,8 +10,10 @@ import {
   useOrderItems,
 } from '@/features/orders'
 import { useProducts } from '@/features/products'
-import { Badge } from '@/components/ui/badge'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { formatHuf } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { OrderItem, Product, ProductCategory } from '@shared/types/firestore'
@@ -26,26 +28,6 @@ const CATEGORY_LABELS: Record<ProductCategory, string> = {
   other: 'Egyéb',
 }
 
-function StatusBadge({ status }: { status: OrderItem['status'] }) {
-  if (status === 'new') {
-    return <Badge variant="outline" className="text-xs">Új</Badge>
-  }
-  if (status === 'in_progress') {
-    return <Badge className="bg-yellow-500 text-xs text-white hover:bg-yellow-500">Készül…</Badge>
-  }
-  if (status === 'ready') {
-    return (
-      <Badge className="animate-pulse bg-green-500 text-xs text-white hover:bg-green-500">
-        Kész ✓
-      </Badge>
-    )
-  }
-  if (status === 'served') {
-    return <Badge variant="secondary" className="text-xs">Kihozva</Badge>
-  }
-  return null
-}
-
 function CartItem({
   item,
   orderId,
@@ -53,6 +35,8 @@ function CartItem({
   item: OrderItem
   orderId: string
 }) {
+  const [confirmCancel, setConfirmCancel] = useState(false)
+
   if (item.status === 'cancelled') return null
 
   const canEdit = item.status === 'new'
@@ -68,7 +52,7 @@ function CartItem({
       <div className="flex flex-1 flex-col gap-1">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-sm">{item.productNameSnapshot}</span>
-          <StatusBadge status={item.status} />
+          <StatusBadge kind="orderItem" status={item.status} />
         </div>
         <span className="tabular-nums text-xs text-muted-foreground">
           {formatHuf(item.priceHufSnapshot * item.quantity)}
@@ -80,23 +64,29 @@ function CartItem({
           <Button
             size="sm"
             variant="outline"
-            className="h-7 w-7 p-0 text-base"
+            className="h-11 w-11 p-0 text-base"
+            aria-label="Mennyiség csökkentése"
             onClick={() => {
-              const p = item.quantity > 1
-                ? updateOrderItemQuantity(orderId, item.id, item.quantity - 1)
-                : cancelOrderItem(orderId, item.id)
-              p.catch(() => toast.error('Hiba a tétel módosításakor'))
+              // Dropping below 1 cancels the line — ask first, it is not undoable
+              if (item.quantity === 1) {
+                setConfirmCancel(true)
+                return
+              }
+              updateOrderItemQuantity(orderId, item.id, item.quantity - 1).catch(() =>
+                toast.error('Hiba a tétel módosításakor'),
+              )
             }}
           >
             −
           </Button>
-          <span className="w-5 text-center tabular-nums text-sm font-medium">
+          <span className="w-6 text-center tabular-nums text-sm font-medium">
             {item.quantity}
           </span>
           <Button
             size="sm"
             variant="outline"
-            className="h-7 w-7 p-0 text-base"
+            className="h-11 w-11 p-0 text-base"
+            aria-label="Mennyiség növelése"
             onClick={() =>
               updateOrderItemQuantity(orderId, item.id, item.quantity + 1)
                 .catch(() => toast.error('Hiba a tétel módosításakor'))
@@ -116,7 +106,7 @@ function CartItem({
       {canServe && (
         <Button
           size="sm"
-          className="h-7 shrink-0 bg-green-600 hover:bg-green-700 text-white"
+          className="h-11 shrink-0 bg-green-600 hover:bg-green-700 text-white"
           onClick={() =>
             serveOrderItem(orderId, item.id).catch(() =>
               toast.error('Hiba a kiszolgálás rögzítésekor'),
@@ -126,6 +116,21 @@ function CartItem({
           Kihozva
         </Button>
       )}
+
+      <ConfirmDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title="Tétel lemondása"
+        description={`Biztosan lemondod a(z) "${item.productNameSnapshot}" tételt?`}
+        confirmLabel="Lemondás"
+        onConfirm={async () => {
+          try {
+            await cancelOrderItem(orderId, item.id)
+          } catch {
+            toast.error('Hiba a tétel módosításakor')
+          }
+        }}
+      />
     </div>
   )
 }
@@ -168,7 +173,7 @@ function ProductButton({
           toast.error('Hiba a tétel hozzáadásakor'),
         )
       }
-      className="flex flex-col items-start rounded-lg border p-3 text-left transition-colors hover:bg-accent active:scale-95"
+      className="flex min-h-11 flex-col items-start rounded-lg border p-3 text-left transition-colors hover:bg-accent active:scale-95"
     >
       <span className="text-sm font-medium">{product.name}</span>
       <span className="mt-1 tabular-nums text-xs text-muted-foreground">
@@ -189,8 +194,9 @@ export function OrderPage() {
   // both return to their own tables page after closing the order
   const tablesPath = pathname.startsWith('/admin') ? '/admin/tables' : '/pincer/tables'
   const [billingOpen, setBillingOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const { products, loading: productsLoading } = useProducts()
-  const { items } = useOrderItems(orderId ?? null)
+  const { items, loading: itemsLoading } = useOrderItems(orderId ?? null)
 
   const visibleItems = items.filter((i) => i.status !== 'cancelled')
   const totalHuf = visibleItems.reduce(
@@ -207,23 +213,38 @@ export function OrderPage() {
     0,
   )
 
-  const byCategory = products.reduce<Partial<Record<ProductCategory, Product[]>>>(
-    (acc, p) => {
+  const term = search.trim().toLowerCase()
+  const byCategory = useMemo(() => {
+    const matching = term
+      ? products.filter((p) => p.name.toLowerCase().includes(term))
+      : products
+    return matching.reduce<Partial<Record<ProductCategory, Product[]>>>((acc, p) => {
       ;(acc[p.category] ??= []).push(p)
       return acc
-    },
-    {},
-  )
+    }, {})
+  }, [products, term])
+
+  const hasMatches = Object.values(byCategory).some((list) => list?.length)
 
   if (!orderId || !tableId) return null
 
   return (
-    <div className="flex h-[calc(100vh-56px)] gap-0">
+    <div className="flex h-full min-h-0 flex-col gap-0 md:flex-row">
       {/* Menu */}
-      <div className="flex-1 overflow-y-auto p-4">
-        <h2 className="mb-4 text-lg font-semibold">Italap</h2>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg font-semibold">Italap</h2>
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Keresés a termékek között…"
+            className="h-11 sm:max-w-xs"
+          />
+        </div>
         {productsLoading ? (
           <p className="text-muted-foreground">Betöltés…</p>
+        ) : !hasMatches ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">Nincs találat</p>
         ) : (
           <div className="space-y-6">
             {(Object.entries(CATEGORY_LABELS) as [ProductCategory, string][])
@@ -245,7 +266,7 @@ export function OrderPage() {
       </div>
 
       {/* Cart */}
-      <div className="flex w-72 flex-col border-l bg-card">
+      <div className="flex w-full shrink-0 flex-col border-t bg-card md:w-72 md:border-l md:border-t-0">
         <div className="border-b p-4">
           <h2 className="font-semibold">
             Rendelés — {visibleItems.length} tétel
@@ -258,7 +279,9 @@ export function OrderPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-2">
-          {visibleItems.length === 0 ? (
+          {itemsLoading ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">Betöltés…</p>
+          ) : visibleItems.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               Még nincs tétel
             </p>
@@ -284,7 +307,7 @@ export function OrderPage() {
           )}
           {servedItems.length > 0 && (
             <Button
-              className="mb-2 w-full bg-blue-600 hover:bg-blue-700 text-white"
+              className="mb-2 h-11 w-full bg-blue-600 hover:bg-blue-700 text-white"
               onClick={() => setBillingOpen(true)}
             >
               Számla kérése
@@ -292,7 +315,7 @@ export function OrderPage() {
           )}
           <Button
             variant="ghost"
-            className="w-full text-muted-foreground"
+            className="h-11 w-full text-muted-foreground"
             onClick={() => navigate(tablesPath)}
           >
             ← Vissza az asztalokhoz
