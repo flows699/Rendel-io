@@ -183,7 +183,6 @@ async function seedOrderWithServedBeer(quantity: number) {
     status: 'open',
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
     updatedAt: null,
-    totalHuf: 0,
   })
   await adminDb().doc(`orders/${ORDER_ID}/items/beer1`).set({
     productId: 'prod-beer',

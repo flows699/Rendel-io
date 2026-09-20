@@ -79,7 +79,11 @@ export const IngredientSchema = z.object({
   currentAmount: z.number().nonnegative(),
   lowStockThreshold: z.number().nonnegative(),
   active: z.boolean(),
+  // Written by the onIngredientUpdate trigger when the threshold is crossed.
+  // The UI derives low stock from currentAmount/lowStockThreshold directly;
+  // these exist so a reader through the converter doesn't silently drop them.
   lowStockFlag: z.boolean().optional(),
+  lowStockFlagUpdatedAt: TimestampSchema.nullable().optional(),
 })
 export type Ingredient = z.infer<typeof IngredientSchema>
 
@@ -106,7 +110,8 @@ export const OrderSchema = z.object({
   status: OrderStatusSchema,
   createdAt: TimestampSchema.nullable(),
   updatedAt: TimestampSchema.nullable(),
-  totalHuf: z.number().int().nonnegative(),
+  // No denormalized total: the OrderItem docs are the source of truth and every
+  // view sums them live. See DECISIONS.md (2026-09-20).
 })
 export type Order = z.infer<typeof OrderSchema>
 

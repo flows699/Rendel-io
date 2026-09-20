@@ -88,7 +88,7 @@ describe('completeOrderItem', () => {
     await adminFirestore().doc('orders/o1').set({
       tableId: 't1', waiterId: 'w1', status: 'open',
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: null, totalHuf: 0,
+      updatedAt: null,
     })
     await adminFirestore().doc('orders/o1/items/item1').set({
       productId: 'mojito', productNameSnapshot: 'Mojito',
@@ -147,7 +147,7 @@ describe('completeOrderItem', () => {
       ingredients: [{ ingredientId: 'rum', amount: 40 }],
     })
     await adminFirestore().doc('orders/o1').set({
-      tableId: 't1', waiterId: 'w1', status: 'open', totalHuf: 0, createdAt: null, updatedAt: null,
+      tableId: 't1', waiterId: 'w1', status: 'open', createdAt: null, updatedAt: null,
     })
     await adminFirestore().doc('orders/o1/items/item1').set({
       productId: 'mojito', productNameSnapshot: 'Mojito',
@@ -177,7 +177,7 @@ describe('completeOrderItem', () => {
       ingredients: [{ ingredientId: 'rum', amount: 40 }],
     })
     await adminFirestore().doc('orders/o1').set({
-      tableId: 't1', waiterId: 'w1', status: 'open', totalHuf: 0, createdAt: null, updatedAt: null,
+      tableId: 't1', waiterId: 'w1', status: 'open', createdAt: null, updatedAt: null,
     })
     await adminFirestore().doc('orders/o1/items/item1').set({
       productId: 'mojito', productNameSnapshot: 'Mojito',

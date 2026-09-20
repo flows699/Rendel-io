@@ -265,7 +265,6 @@ async function seedOrders(waiterUid: string, bartenderUid: string) {
     status: 'closed',
     createdAt: minsAgo(90),
     updatedAt: minsAgo(10),
-    totalHuf: 7200,
   })
   const o1items = [
     { id: 'o1-i1', productId: 'prod-mojito',        productNameSnapshot: 'Mojito',           priceHufSnapshot: 2200, quantity: 2, status: 'served', createdAt: minsAgo(88), completedAt: minsAgo(75), completedBy: bartenderUid, billId: 'bill-table1-a' },
@@ -299,7 +298,6 @@ async function seedOrders(waiterUid: string, bartenderUid: string) {
     status: 'open',
     createdAt: minsAgo(40),
     updatedAt: minsAgo(3),
-    totalHuf: 11200,
   })
   const o3items = [
     { id: 'o3-i1', productId: 'prod-pina-colada',   productNameSnapshot: 'Piña Colada',      priceHufSnapshot: 2400, quantity: 2, status: 'served',      createdAt: minsAgo(38), completedAt: minsAgo(30), completedBy: bartenderUid },
@@ -321,7 +319,6 @@ async function seedOrders(waiterUid: string, bartenderUid: string) {
     status: 'open',
     createdAt: minsAgo(20),
     updatedAt: minsAgo(1),
-    totalHuf: 14800,
   })
   const o5items = [
     { id: 'o5-i1', productId: 'prod-negroni',        productNameSnapshot: 'Negroni',          priceHufSnapshot: 2800, quantity: 2, status: 'in_progress', createdAt: minsAgo(18) },

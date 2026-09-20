@@ -18,7 +18,6 @@ export async function createOrder(tableId: string, waiterId: string): Promise<st
     status: 'open',
     createdAt: serverTimestamp() as never,
     updatedAt: serverTimestamp() as never,
-    totalHuf: 0,
   })
 
   await updateDoc(doc(db, 'tables', tableId), { status: 'occupied' })

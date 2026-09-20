@@ -110,7 +110,6 @@ describe('freeTable', () => {
       tableId: TABLE_ID,
       status: 'open',
       waiterId: 'waiter-1',
-      totalHuf: 0,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     })
