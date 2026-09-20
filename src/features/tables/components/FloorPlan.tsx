@@ -13,6 +13,9 @@ export const CANVAS_H = 700
 const DEFAULT_W = 90
 const DEFAULT_H = 90
 
+// Smallest allowed render scale — see the measure() comment below
+const MIN_SCALE = 0.45
+
 /**
  * Assign a default position for tables that have no x/y stored.
  * Simple left-to-right, top-to-bottom grid.
@@ -47,7 +50,10 @@ export function FloorPlan({ editable = false, readyCounts = {}, onSelectTable }:
       const rect = containerRef.current.getBoundingClientRect()
       const availH = window.innerHeight - rect.top - 32
       const s = Math.min(rect.width / CANVAS_W, availH / CANVAS_H)
-      setScale(Math.max(0.2, Math.min(s, 2)))
+      // Floor of 0.45 keeps a default 90px table at ~40px — below that the
+      // shapes stop being tappable on a tablet. Smaller viewports scroll the
+      // canvas instead of shrinking it further.
+      setScale(Math.max(MIN_SCALE, Math.min(s, 2)))
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -67,12 +73,20 @@ export function FloorPlan({ editable = false, readyCounts = {}, onSelectTable }:
     )
   }
 
+  if (tables.length === 0) {
+    return (
+      <div className="flex items-center justify-center rounded-xl border bg-muted/30 p-8 text-sm text-muted-foreground">
+        Nincsenek asztalok.
+      </div>
+    )
+  }
+
   const scaledW = CANVAS_W * scale
   const scaledH = CANVAS_H * scale
 
   return (
     // Outer div sizes exactly to the scaled canvas so there is no empty gap
-    <div ref={containerRef} className="w-full rounded-xl border bg-muted/20 overflow-hidden">
+    <div ref={containerRef} className="w-full rounded-xl border bg-muted/20 overflow-auto">
       <div style={{ width: scaledW, height: scaledH, position: 'relative' }}>
         {/* Logical canvas scaled inside */}
         <div

@@ -13,7 +13,7 @@ export function PincerArea() {
       homePath="tables"
       navItems={NAV_ITEMS}
     >
-      <main className="flex-1 p-8">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-6">
         <Routes>
           <Route index element={<Navigate to="tables" replace />} />
           <Route path="tables" element={<TableView />} />

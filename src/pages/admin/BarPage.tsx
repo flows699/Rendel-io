@@ -9,7 +9,7 @@ export function BarPage() {
   return (
     // KanbanBoard uses h-full internally; give it a bounded container relative
     // to the AdminArea main panel (which has no fixed height of its own).
-    <div className="h-[calc(100vh-4rem)]">
+    <div className="min-h-[70vh] md:h-[calc(100vh-4rem)]">
       <KanbanBoard />
     </div>
   )

@@ -27,7 +27,7 @@ export function AdminArea() {
       homePath="dashboard"
       navItems={NAV_ITEMS}
     >
-      <main className="flex-1 p-8">
+      <main className="flex min-w-0 flex-1 flex-col p-4 md:p-8">
         <Routes>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
