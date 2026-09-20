@@ -27,7 +27,7 @@ export function OrderItemCard({ item, onMoveToInProgress, onComplete }: Props) {
         <Button
           size="sm"
           variant="secondary"
-          className="h-9 w-full"
+          className="h-11 w-full"
           onClick={() => onMoveToInProgress(item)}
         >
           Folyamatban →
@@ -36,7 +36,7 @@ export function OrderItemCard({ item, onMoveToInProgress, onComplete }: Props) {
       {onComplete && (
         <Button
           size="sm"
-          className="h-9 w-full"
+          className="h-11 w-full"
           onClick={() => onComplete(item)}
         >
           ✓ Kész

@@ -1,8 +1,40 @@
 import { toast } from 'sonner'
 import { completeOrderItemFn, moveItemToInProgress } from '../api'
 import { useBarItems, type BarItem } from '../hooks/useBarItems'
+import { groupByTable } from '../utils'
 import { KanbanColumn } from './KanbanColumn'
 import { OrderItemCard } from './OrderItemCard'
+
+/** Renders one column's items grouped by table, oldest table first. */
+function TableGroups({
+  items,
+  onMoveToInProgress,
+  onComplete,
+}: {
+  items: BarItem[]
+  onMoveToInProgress?: (item: BarItem) => void
+  onComplete?: (item: BarItem) => Promise<void>
+}) {
+  return (
+    <>
+      {groupByTable(items).map((group) => (
+        <div key={group.tableNumber} className="flex flex-col gap-2">
+          <p className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {group.tableNumber}. asztal
+          </p>
+          {group.items.map((item) => (
+            <OrderItemCard
+              key={`${item.orderId}-${item.id}`}
+              item={item}
+              onMoveToInProgress={onMoveToInProgress}
+              onComplete={onComplete}
+            />
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
 
 export function KanbanBoard() {
   const {
@@ -15,7 +47,13 @@ export function KanbanBoard() {
   } = useBarItems()
 
   async function handleMoveToInProgress(item: BarItem) {
-    await moveItemToInProgress(item.orderId, item.id)
+    setItemStatusOptimistic(item.orderId, item.id, 'in_progress')
+    try {
+      await moveItemToInProgress(item.orderId, item.id)
+    } catch {
+      clearItemStatusOptimistic(item.orderId, item.id)
+      toast.error('Nem sikerült folyamatba tenni a tételt')
+    }
   }
 
   async function handleComplete(item: BarItem) {
@@ -33,7 +71,7 @@ export function KanbanBoard() {
         .details
       if (details?.ingredientNames?.length) {
         toast.error(
-          `Nincs elég alapanyag: ${details.ingredientNames.join(', ')}`,
+          `Nincs elég alapanyag: ${details.ingredientNames.join(', ')}. Kérj feltöltést az admintól.`,
         )
       } else {
         toast.error('Hiba történt a rendelés feldolgozásakor')
@@ -50,15 +88,9 @@ export function KanbanBoard() {
   }
 
   return (
-    <div className="grid h-full grid-cols-3 gap-4 p-4">
+    <div className="grid min-h-[70vh] grid-cols-1 gap-4 p-4 md:h-full md:grid-cols-3">
       <KanbanColumn title="Új" count={newItems.length} accentClass="text-blue-600">
-        {newItems.map((item) => (
-          <OrderItemCard
-            key={`${item.orderId}-${item.id}`}
-            item={item}
-            onMoveToInProgress={handleMoveToInProgress}
-          />
-        ))}
+        <TableGroups items={newItems} onMoveToInProgress={handleMoveToInProgress} />
       </KanbanColumn>
 
       <KanbanColumn
@@ -66,13 +98,7 @@ export function KanbanBoard() {
         count={inProgressItems.length}
         accentClass="text-amber-600"
       >
-        {inProgressItems.map((item) => (
-          <OrderItemCard
-            key={`${item.orderId}-${item.id}`}
-            item={item}
-            onComplete={handleComplete}
-          />
-        ))}
+        <TableGroups items={inProgressItems} onComplete={handleComplete} />
       </KanbanColumn>
 
       <KanbanColumn
@@ -80,12 +106,7 @@ export function KanbanBoard() {
         count={readyItems.length}
         accentClass="text-green-600"
       >
-        {readyItems.map((item) => (
-          <OrderItemCard
-            key={`${item.orderId}-${item.id}`}
-            item={item}
-          />
-        ))}
+        <TableGroups items={readyItems} />
       </KanbanColumn>
     </div>
   )

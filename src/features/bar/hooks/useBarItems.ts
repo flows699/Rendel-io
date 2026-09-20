@@ -2,6 +2,7 @@ import {
   collection,
   collectionGroup,
   onSnapshot,
+  orderBy,
   query,
   where,
 } from 'firebase/firestore'
@@ -34,9 +35,12 @@ export function useBarItems() {
   const [optimistic, setOptimistic] = useState<Record<string, OrderItem['status']>>({})
 
   useEffect(() => {
+    // Oldest first: the bartender works the queue in the order it arrived.
+    // Backed by the status ASC + createdAt ASC composite index.
     const q = query(
       collectionGroup(db, 'items').withConverter(orderItemConverter),
       where('status', 'in', ['new', 'in_progress', 'ready']),
+      orderBy('createdAt', 'asc'),
     )
     return onSnapshot(
       q,
@@ -102,7 +106,9 @@ export function useBarItems() {
       }
       return changed ? next : prev
     })
-  }, [rawItems]) // optimistic intentionally omitted: we only want rawItems changes to trigger
+    // optimistic intentionally omitted: we only want rawItems changes to trigger
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawItems])
 
   const items = useMemo<BarItem[]>(
     () =>
