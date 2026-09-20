@@ -2,13 +2,21 @@
 
 > Auto-loaded when working in `functions/`. Use alongside the root `CLAUDE.md`.
 
-## The three functions
+## The functions
 
 | Function | Type | File | Purpose |
 |---|---|---|---|
 | `createUser` | callable | `src/users/createUser.ts` | Admin-only: create Auth user, set role claim, write `/users` doc |
+| `updateUser` | callable | `src/users/updateUser.ts` | Admin-only: change display name / email / role (re-sets the claim) |
+| `deactivateUser` | callable | `src/users/deactivateUser.ts` | Admin-only: disable the Auth account, `active: false` |
+| `reactivateUser` | callable | `src/users/reactivateUser.ts` | Admin-only: re-enable the Auth account, `active: true` |
+| `deleteUser` | callable | `src/users/deleteUser.ts` | Admin-only: delete the Auth account and the `/users` doc |
 | `completeOrderItem` | callable | `src/orders/completeOrderItem.ts` | Atomic: deduct stock per recipe + mark item ready |
-| `onIngredientUpdate` | Firestore trigger | `src/ingredients/onIngredientUpdate.ts` | Set low-stock flag when crossing `lowStockThreshold` |
+| `onIngredientUpdate` | Firestore trigger | `src/ingredients/onIngredientUpdate.ts` | Set `lowStockFlag` when crossing `lowStockThreshold` |
+
+The three in the root `CLAUDE.md` are the architecturally load-bearing ones; the
+four user-management callables exist because *every* Auth-account mutation needs
+the Admin SDK, for the same reason `createUser` does.
 
 All exports go through `src/index.ts`.
 

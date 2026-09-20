@@ -88,8 +88,16 @@ One recipe per product (1:1). **Use `productId` as the `recipeId`** for direct l
   currentAmount: number;          // always in baseUnit
   lowStockThreshold: number;      // alert when currentAmount < this
   active: boolean;
+  lowStockFlag?: boolean;         // written by onIngredientUpdate on threshold crossing
+  lowStockFlagUpdatedAt?: Timestamp;
 }
 ```
+
+**On `lowStockFlag`**: the `onIngredientUpdate` trigger maintains it, but the UI
+derives low stock straight from `currentAmount < lowStockThreshold` — a live
+`onSnapshot` read is already up to date, so the flag is an audit trail of *when*
+the threshold was crossed, not the thing the red badge reads. Both fields are in
+the Zod schema so the typed converter doesn't silently strip them.
 
 ---
 
@@ -105,9 +113,13 @@ Split into header + items subcollection so individual items can be updated react
   status: 'open' | 'closed' | 'cancelled';   // open = items still being added/prepared
   createdAt: Timestamp;
   updatedAt: Timestamp;                      // serverTimestamp on every write
-  totalHuf: number;                          // denormalized sum of item priceHufSnapshot * quantity
 }
 ```
+
+**No denormalized order total.** The `OrderItem` docs are the source of truth and
+every view sums them live from its existing `onSnapshot`. Keeping a `totalHuf` on
+the header would mean a transaction on every item write for a number nothing
+reads. See `DECISIONS.md` (2026-09-20).
 
 **OrderItem**:
 ```ts
@@ -157,9 +169,14 @@ A single order can have multiple bills (számlabontás): each `OrderItem.billId`
 
 Declare in `firestore.indexes.json`:
 
-- `orders` where `tableId == X` orderBy `createdAt desc`
-- `collectionGroup('items')` where `status == 'new'` orderBy `createdAt asc` *(bartender's queue)*
-- `collectionGroup('items')` where `status == 'ready'` orderBy `completedAt desc` *(waiter's "ready to serve" view)*
+- `orders` where `tableId == X` and `status == 'open'` *(the active-order lookup)*
+- `collectionGroup('items')` where `status in [...]` orderBy `createdAt asc` *(bartender's queue — oldest first)*
+- plus a `fieldOverrides` entry making `items.status` single-field indexable at collection-group scope
+
+Only indexes an actual query uses are declared. Two speculative ones
+(`orders` by `createdAt`, `items` by `completedAt`) were removed — an unused
+composite index still costs write amplification. Add them back with the view
+that needs them.
 
 The Firestore SDK logs missing index errors with a direct link to create them in the console — also commit those generated indexes to source.
 

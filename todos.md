@@ -209,7 +209,7 @@ Ez a projekt **legkritikusabb mérföldköve** — itt fut a főbiztonság Cloud
 **Általános:**
 - [x] Toast üzenetek minden kritikus hibához (insufficient stock, network error, stb.)
 - [x] Loading state-ek (Skeleton komponensek)
-- [ ] Responsive: tablet (768px) és desktop (1280px) ellenőrzés
+- [x] Responsive: tablet (768px) és desktop (1280px) ellenőrzés
 
 **✓ Kész, ha:** `npm test` zölden fut, az emulator-alapú tesztek is átmennek, 1 tábla laptop és 1 telefon/tablet böngészőn manuálisan kipróbálva.
 
@@ -226,7 +226,7 @@ Ez a projekt **legkritikusabb mérföldköve** — itt fut a főbiztonság Cloud
 - [x] Hosting deploy: `npm run build && firebase deploy --only hosting`
 - [x] Éles adatbázis feltöltése kezdeti adatokkal (admin user, pár termék/alapanyag)
 - [ ] Végig smoke test: admin → pincér → bárpultos → számlázás flow
-- [ ] `docs/DECISIONS.md` naprakész (minden fontosabb döntés dokumentálva)
+- [x] `docs/DECISIONS.md` naprakész (minden fontosabb döntés dokumentálva)
 
 **✓ Kész, ha:** a védésen a telefoneodról megnyitva demonstrálható az egész flow, és a témavezetőd bármely architektúra-döntésre kapsz egy mondatos, szakmai választ a DECISIONS.md-ből.
 
@@ -241,3 +241,43 @@ M1 Alapok → M2 Auth → M3 Adatréteg → M4 createUser CF
 → M9 Kiszolgálás → M10 Számlázás → M11 Készletkezelés
 → M12 Tesztek → M13 Deploy
 ```
+
+---
+
+## M14 — Hiánypótlás a védésre (2026-09-20)
+
+**Cél:** ami a doksiban szerepel, az igaz is legyen a kódra, és a flow telefonról/tabletről végigkattintható legyen.
+
+**Reszponzív & touch:**
+- [x] `SidebarLayout`: off-canvas drawer `md` alatt, hamburger top bar — mindhárom szerepkör örökli
+- [x] `BarArea` átállítva a közös `SidebarLayout`-ra (útvonal-alapú Kanban / Alaprajz tabok)
+- [x] Touch targetek 44px-re: `OrderPage` ± és „Kihozva", `BillingDialog` fizetés / borravaló / feloldás, `OrderItemCard` gombok
+- [x] `OrderPage` layout: hibás `100vh-56px` javítva, kosár mobilon a menü alá kerül
+- [x] `FloorPlan`: 0.45-ös minimum skála + görgethető vászon, üres állapot üzenet
+
+**Korrektség & biztonság:**
+- [x] `firestore.rules`: a waiter `table.status` írása értékre is ellenőrzött (`free` / `occupied`)
+- [x] `firestore.rules`: `orders` header update szűkítve (`status` + `updatedAt`, waiter/admin); a bárpultos kizárva
+- [x] `markBillPaid` egyetlen tranzakcióban zár — párhuzamos fizetésnél sem ragad be az asztal
+- [x] „Asztal szerkesztése" csak adminnak jelenik meg a `TableActionMenu`-ben
+- [x] Rules tesztek mindkét új szabály allow és deny ágára
+
+**UX & konzisztencia:**
+- [x] Kanban: `createdAt` szerinti sorrend + asztal szerinti csoportosítás (`groupByTable` + unit tesztek)
+- [x] Közös `ConfirmDialog` a destruktív műveletekre (termék, alapanyag, felhasználó, tétel lemondása)
+- [x] Közös `StatusBadge` + `status-colors.ts`; a floor plan ready-badge-e is pulzál
+- [x] Kereső a pincér italapján
+- [x] INSUFFICIENT_STOCK toast a doksi szerinti szöveggel (alapanyag neve + teendő)
+
+**Doksi ↔ kód:**
+- [x] i18n és Zustand mandátum törölve, indoklás a DECISIONS.md-ben
+- [x] `UI_DESIGN.md`: Figtree font, dark mode állítás törölve, StatusBadge hivatkozás javítva
+- [x] `SECURITY.md` és `functions/CLAUDE.md` a tényleges rules-hoz és 7 függvényhez igazítva
+- [x] `Order.totalHuf` eltávolítva; `lowStockFlagUpdatedAt` felvéve a sémába
+- [x] Nem használt composite indexek törölve
+- [x] README kicserélve a Vite sablonról
+- [x] `npm run lint` 0 warning
+
+**Nyitva maradt (opcionális):**
+- [ ] React error boundary (ma bármelyik render-hiba fehér képernyő)
+- [ ] Valódi 404 oldal (ma minden ismeretlen URL a role-kezdőlapra dob)

@@ -42,17 +42,17 @@ src/features/orders/
 - **Zod schemas live in `shared/types/`** and are reused by Cloud Functions for input validation.
 - Use shadcn/ui `<Form>` (not bare `<FormProvider>`) — required for the shadcn Form components to work.
 
-## State (Zustand)
+## State
 
-- **UI state only**: open modals, selected table, draft order being built, theme preference.
-- **Never mirror Firestore data into Zustand.** Subscribe to Firestore directly.
+- **Server state is Firestore.** Subscribe with `onSnapshot`; never mirror it into a client store.
+- **Local UI state is `useState`** (open dialogs, selected table, search terms). No global store — nothing in this app needs one, so none was introduced. See `docs/DECISIONS.md`.
 
 ## UI essentials
 
 - **Touch targets ≥ 44×44px** (waiters use tablets).
 - Status colors come from theme tokens — see `docs/UI_DESIGN.md`.
 - Numbers (prices, amounts) use `tabular-nums` Tailwind class.
-- Hungarian strings in `src/i18n/hu.ts` (single file is fine; namespace if it grows).
+- Hungarian strings live inline in the component that renders them. The app is single-language by design, so there is no i18n layer to route them through — see `docs/DECISIONS.md`. Label maps shared by more than one component (status labels, category labels) go in a module next to the shared component.
 
 ## Checklist: adding a new feature
 

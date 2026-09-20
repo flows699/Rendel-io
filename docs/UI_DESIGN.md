@@ -2,7 +2,7 @@
 
 ## Theme: borvörös ("wine red") + warm grays
 
-Defined in `tailwind.config.ts` via shadcn-style CSS variables. Light theme is primary; dark theme is also supported (toggle in user menu).
+Defined in `src/index.css` via shadcn-style CSS variables. **Light theme only** — there is no dark-mode toggle (`color-scheme: light` is set explicitly). Some components still carry `dark:` utility classes; they are inert and kept only so a future dark theme is a config change, not a rewrite.
 
 ### Light theme variables (HSL)
 ```css
@@ -22,9 +22,6 @@ Defined in `tailwind.config.ts` via shadcn-style CSS variables. Light theme is p
 --info:               215 70% 45%;    /* status: in_progress */
 ```
 
-### Dark theme
-Mirrors the above with adjusted lightness; primary stays in the same hue family. Defined under `.dark { ... }` in the same file.
-
 ## Status colors (OrderItem statuses)
 
 | Status | Color | Tailwind classes |
@@ -35,11 +32,11 @@ Mirrors the above with adjusted lightness; primary stays in the same hue family.
 | `served` | muted | `bg-muted text-muted-foreground` |
 | `cancelled` | gray, strikethrough | `bg-muted text-muted-foreground line-through` |
 
-Use the `<StatusBadge status={...} />` component from `components/shared/`. **Do not hand-code these classes** in each feature.
+Use the `<StatusBadge />` component from `src/components/shared/StatusBadge.tsx` — `kind="orderItem"`, `kind="table"` or `kind="bill"`. Table status colors live in `src/components/shared/status-colors.ts` (a plain module, so React Fast Refresh keeps working) and are imported by both the badge and the floor-plan `TableShape`. **Do not hand-code these classes** in each feature.
 
 ## Typography
 
-- Font: **Inter** (variable). Loaded via `@fontsource-variable/inter`.
+- Font: **Figtree** (variable). Loaded via `@fontsource-variable/figtree` (imported in `src/index.css`).
 - Headings: regular weight, larger size — keep readable, not heavy.
 - Numbers (prices, amounts): `tabular-nums` for column alignment.
 
@@ -49,6 +46,7 @@ Use the `<StatusBadge status={...} />` component from `components/shared/`. **Do
 - **Three-column kanban** on the bartender screen: "Új" / "Folyamatban" / "Kész". Cards grouped by table within each column.
 - Generous whitespace. Minimalist. **Content over chrome.** Avoid card-within-card-within-card nesting.
 - Page max-width: `max-w-screen-2xl mx-auto` for desktop; full-width on mobile.
+- **The sidebar is an off-canvas drawer below `md`** (`SidebarLayout`), opened from a top bar with a hamburger. Above `md` it is the permanent 240px rail. Implemented with state + transforms, not shadcn `sheet`.
 
 ## shadcn/ui usage
 

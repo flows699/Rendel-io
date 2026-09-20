@@ -6,6 +6,64 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-20 — Mobile drawer instead of a second layout (and no shadcn `sheet`)
+
+**Context**: `SidebarLayout` hardcoded a 240px rail with no breakpoint behaviour. On a 768px tablet — the device the waiter actually works on — that is a third of the viewport, and on a phone the content column becomes unusable. The project's own rule ("touch targets ≥ 44×44px, waiters use tablets") was being violated by the most-tapped controls: the quantity steppers and the "Kihozva" button were 28px.
+
+**Decision**: one layout, made responsive. Below `md` the existing aside becomes an off-canvas drawer (`fixed` + `-translate-x-full`, backdrop, hamburger in a `md:hidden` top bar); from `md` up nothing changes. Implemented with `useState` and transforms rather than adding shadcn's `sheet` — we needed a slide-in panel, not a dialog primitive, and the root CLAUDE.md rule is to expand existing tools before adding libraries. `BarArea` was converted from its ad-hoc header to `SidebarLayout` at the same time, so all three roles now share one shell. `FloorPlan`'s scale clamp got a `0.45` floor (≈40px tables) with the canvas scrolling below that, instead of shrinking tables to an untappable 18px.
+
+**Alternatives considered**: a separate mobile layout component — rejected, it doubles the surface that has to stay in sync for three role areas. Adding `sheet` — rejected as a dependency for one panel.
+
+**Consequences**: every page inherits the drawer for free, including any added later. The `md` breakpoint is now load-bearing: a new area must render inside `SidebarLayout` to get it.
+
+---
+
+### 2026-09-20 — `markBillPaid` settles the bill and frees the table in one transaction
+
+**Context**: `markBillPaid` did `updateDoc(bill)` → `getDocs(sibling bills)` → a separate `runTransaction` to close the order and free the table. Two waiters paying the last two bills of a split at the same moment both read "not all paid", so neither closed the order and the table stayed `occupied` with no open order — recoverable only by the manual "Asztal felszabadítása" action.
+
+**Decision**: one `runTransaction`. The sibling bill **ids** are still collected by a query beforehand (the client SDK cannot run a query inside a transaction), but their `paid` **state** is read with `tx.get` inside it, alongside the write that settles this bill. A concurrent payment now invalidates the read set and Firestore retries, so exactly one of the two callers observes "all paid" and performs the close.
+
+**Alternatives considered**: moving the whole thing into a Cloud Function — rejected; the root CLAUDE.md already scopes client-side `runTransaction` to non-sensitive multi-document ops, and bill settlement is fully constrained by `firestore.rules` (a paid bill is immutable). A Firestore trigger on `/bills` — rejected as an eventually-consistent path for something the waiter is standing there waiting to see.
+
+**Consequences**: the read set now includes every bill of the order, so a very large split retries more often. Bills per order are single digits in practice.
+
+---
+
+### 2026-09-20 — `Order.totalHuf` removed rather than maintained
+
+**Context**: `createOrder` wrote `totalHuf: 0` and nothing ever updated it. Every view (order page, billing dialog, admin reports) summed the `OrderItem` docs it was already subscribed to. The field was a schema-level promise the code never kept.
+
+**Decision**: remove it from `OrderSchema`, the converter, `createOrder`, the security rules and the seed/test fixtures. The item documents are the source of truth.
+
+**Alternatives considered**: maintaining it — rejected. Keeping it correct means a transaction on every add / quantity change / cancel / bill split, for a number that no reader needs: each consumer already holds a live `onSnapshot` of the items and can sum them for free. The only real argument for denormalizing is reading an order's total *without* reading its items, and no screen does that.
+
+**Consequences**: an order header alone no longer answers "how much is this table". Add the field back with a transaction if a future report needs it.
+
+---
+
+### 2026-09-20 — No i18n layer and no global state store
+
+**Context**: `CLAUDE.md` mandated Hungarian strings in `src/i18n/hu.ts` and Zustand for UI state. Neither existed: strings are inline in every component, and `zustand` was not even a dependency. The docs were describing an intention, not the system.
+
+**Decision**: drop both mandates and record why. **i18n**: the app is single-venue and single-language by design; an indirection layer whose every key has exactly one value adds a lookup between the developer and the text without ever enabling a translation. Label maps shared across components (status labels, category labels) live in a module beside the shared component instead. **Global store**: all server state is Firestore via `onSnapshot` — mirroring it into a store is explicitly forbidden — and what remains is per-component UI state (open dialog, search term, selected table) that has no cross-tree readers. A store with nothing to hold is ceremony.
+
+**Alternatives considered**: implementing both to match the docs — rejected as work that makes the codebase larger without making it better; the honest fix for a doc that contradicts the code is to correct whichever one is wrong, and here it was the doc.
+
+**Consequences**: adding a second language later means a real refactor, not a config change. Accepted: it is not a goal of this thesis. If genuinely cross-cutting client state ever appears, introducing a store is a local change.
+
+---
+
+### 2026-09-20 — Only indexes an actual query uses are declared
+
+**Context**: `firestore.indexes.json` declared four composite indexes; three were unused. Two documented sort orders (the bartender queue by `createdAt`, the ready list by `completedAt`) had been designed and indexed but never wired into the queries.
+
+**Decision**: implement the one that mattered — the bartender's queue now queries `orderBy('createdAt', 'asc')` and `KanbanBoard` groups each column by table, as `docs/UI_DESIGN.md` always specified — and delete the two indexes nothing queries. An unused composite index is not free: it costs write amplification on every document write.
+
+**Consequences**: `firestore.indexes.json` is now a description of the query surface rather than a wish list. A new multi-field query must add its index back.
+
+---
+
 ### 2026-07-28 — Per-unit bill splitting by splitting the OrderItem document
 
 **Context**: A `served` `OrderItem` is one line (`quantity: 3`), not one unit — the pre-existing `számlabontás` flow could only assign a whole line to a bill. A group of guests splitting one multi-quantity round (e.g. `Sör ×3`, 2-and-1) had no way to pay separately.
@@ -69,16 +127,6 @@ Append-only log of significant architecture and design decisions. Each entry hel
 ### 2026-05-29 — Reservation stays on table after waiter seats guest
 **Context**: When a waiter creates an order at a reserved table the status flips to `occupied`, but the `reservation` object remains (security rule only allows `status` update for waiters).
 **Decision**: Accept this as a known limitation. Admin clears the reservation explicitly. The alternative (allowing waiter to also update `reservation`) adds rule complexity and a wider attack surface for negligible UX gain — the admin already monitors the table view in real time.
-
----
-
-## Template
-
-### YYYY-MM-DD — Short decision title
-**Context**: what problem are we solving, what was the trigger.
-**Decision**: what we chose.
-**Alternatives considered**: what we rejected and why.
-**Consequences**: tradeoffs we're accepting.
 
 ---
 
@@ -204,3 +252,13 @@ Append-only log of significant architecture and design decisions. Each entry hel
 - *Separate seed-prod.ts*: rejected, duplicate maintenance burden; environment variable presence controls the target.
 
 **Consequences**: `npm run seed:prod` must never be run with emulator env vars set. The script is safe to re-run (idempotent for users, last-write-wins for other collections).
+
+---
+
+## Template
+
+### YYYY-MM-DD — Short decision title
+**Context**: what problem are we solving, what was the trigger.
+**Decision**: what we chose.
+**Alternatives considered**: what we rejected and why.
+**Consequences**: tradeoffs we're accepting.

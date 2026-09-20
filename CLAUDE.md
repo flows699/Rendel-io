@@ -24,7 +24,6 @@ This is a thesis project. **Architecture decisions must be defensible**, not jus
 | Styling | Tailwind CSS + shadcn/ui (components copied into `src/components/ui/`) |
 | Routing | React Router v6 (role-guarded) |
 | Forms | React Hook Form + Zod (schemas shared with Cloud Functions) |
-| UI state | Zustand (only for non-Firestore state) |
 | Data | Firestore `onSnapshot` subscriptions |
 | Backend | Firebase: Auth + Firestore + Cloud Functions + Hosting |
 | Tests | Vitest + React Testing Library + Firebase Emulator Suite |
@@ -109,9 +108,10 @@ These apply in **every** part of the codebase. Violations are bugs, not stylisti
 
 ---
 
-## 6. The three Cloud Functions
+## 6. The Cloud Functions
 
-Brief contracts; full details in `functions/CLAUDE.md`.
+The three load-bearing ones; the full list (including the four other
+user-management callables) is in `functions/CLAUDE.md`.
 
 | Function | Type | Purpose |
 |---|---|---|
