@@ -21,8 +21,12 @@ service cloud.firestore {
     match /tables/{id} {
       allow read:   if isSignedIn();
       allow write:  if isRole('admin');
+      // The value is checked, not just the key: without this a waiter could put
+      // the table into 'reserved' (or any string) instead of the free/occupied
+      // flip that opening and closing an order actually needs.
       allow update: if isRole('waiter') &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        request.resource.data.status in ['free', 'occupied'];
     }
 
     // /products
@@ -56,7 +60,13 @@ service cloud.firestore {
       // Admin has full operational override — can open orders just like a waiter.
       allow create: if isOneOf(['waiter', 'admin']) &&
                        request.resource.data.waiterId == request.auth.uid;
-      allow update: if isOneOf(['waiter', 'bartender', 'admin']);
+      // Only the lifecycle fields may move. The bartender never writes an order
+      // header (the bar only touches item statuses), and nothing may rewrite
+      // waiterId/tableId after creation.
+      allow update: if isOneOf(['waiter', 'admin']) &&
+                       request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'updatedAt']) &&
+                       request.resource.data.status in ['open', 'closed', 'cancelled'];
       allow delete: if false;
 
       match /items/{itemId} {

@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { TABLE_STATUS_LABELS } from '@/components/shared/status-colors'
 import { db } from '@/lib/firebase/init'
 import type { Table } from '@shared/types/firestore'
 
@@ -23,12 +24,6 @@ interface Props {
   onClose: () => void
   /** Base path for the tables page, e.g. '/pincer/tables' or '/admin/tables' */
   tablesBasePath: string
-}
-
-const STATUS_LABELS: Record<Table['status'], string> = {
-  free: 'Szabad',
-  occupied: 'Foglalt',
-  reserved: 'Előfoglalt',
 }
 
 /** Loads the active order and serves its items to the BillingDialog. */
@@ -67,7 +62,7 @@ function BillView({ table, onClose, tablesBasePath }: Props) {
 
 export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, role } = useAuth()
   const [view, setView] = useState<View>('menu')
   const [loading, setLoading] = useState(false)
 
@@ -161,7 +156,7 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
           <DialogTitle>
             {table.number}. asztal
             <span className="ml-2 text-sm font-normal text-muted-foreground">
-              — {STATUS_LABELS[table.status]}
+              — {TABLE_STATUS_LABELS[table.status]}
             </span>
           </DialogTitle>
         </DialogHeader>
@@ -209,14 +204,18 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
             </Button>
           )}
 
-          {/* Edit table: always */}
-          <Button
-            variant="ghost"
-            className="h-12 w-full justify-start text-base text-muted-foreground"
-            onClick={() => setView('edit')}
-          >
-            ✏️ Asztal szerkesztése
-          </Button>
+          {/* Edit table: admin only — the dialog also deletes tables and edits
+              geometry/capacity, which firestore.rules already restricts to admin.
+              Hiding it keeps the waiter menu from offering a guaranteed failure. */}
+          {role === 'admin' && (
+            <Button
+              variant="ghost"
+              className="h-12 w-full justify-start text-base text-muted-foreground"
+              onClick={() => setView('edit')}
+            >
+              ✏️ Asztal szerkesztése
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

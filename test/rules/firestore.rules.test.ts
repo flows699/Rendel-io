@@ -114,6 +114,33 @@ describe('/tables', () => {
     )
   })
 
+  it('waiter cannot set status to reserved', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('tables/t1').set({ number: 1, status: 'free', capacity: 4 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('tables/t1').update({ status: 'reserved' }),
+    )
+  })
+
+  it('waiter cannot set an arbitrary status value', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('tables/t1').set({ number: 1, status: 'free', capacity: 4 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('tables/t1').update({ status: 'garbage' }),
+    )
+  })
+
+  it('waiter can flip status back to free', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('tables/t1').set({ number: 1, status: 'occupied', capacity: 4 })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('tables/t1').update({ status: 'free' }),
+    )
+  })
+
   it('bartender cannot update tables', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('tables/t1').set({ number: 1, status: 'free' })
@@ -218,7 +245,6 @@ describe('/orders', () => {
         tableId: 't1',
         waiterId: 'user-waiter',
         status: 'open',
-        totalHuf: 0,
         createdAt: null,
         updatedAt: null,
       }),
@@ -231,10 +257,54 @@ describe('/orders', () => {
         tableId: 't1',
         waiterId: 'other-uid',
         status: 'open',
-        totalHuf: 0,
         createdAt: null,
         updatedAt: null,
       }),
+    )
+  })
+
+  it('waiter can close an order', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'open' })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('orders/o1').update({ status: 'closed', updatedAt: null }),
+    )
+  })
+
+  it('waiter cannot reassign an order to another waiter', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'open' })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1').update({ waiterId: 'user-waiter' }),
+    )
+  })
+
+  it('waiter cannot move an order to another table', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'open' })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1').update({ tableId: 't2' }),
+    )
+  })
+
+  it('waiter cannot set an invalid order status', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'open' })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1').update({ status: 'paid' }),
+    )
+  })
+
+  it('bartender cannot update an order header', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'open' })
+    })
+    await assertFails(
+      ctx('bartender').firestore().doc('orders/o1').update({ status: 'closed', updatedAt: null }),
     )
   })
 })
