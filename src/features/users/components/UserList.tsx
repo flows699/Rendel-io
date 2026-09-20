@@ -1,14 +1,7 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useAuth } from '@/features/auth'
 import type { User } from '@shared/types/firestore'
 import { deactivateUserFn, deleteUserFn, reactivateUserFn } from '../api'
@@ -128,29 +121,14 @@ export function UserList() {
           onOpenChange={(open) => { if (!open) setEditingUser(null) }}
         />
       )}
-      <Dialog open={deletingUser !== null} onOpenChange={(open) => { if (!open) setDeletingUser(null) }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Felhasználó törlése</DialogTitle>
-            <DialogDescription>
-              Biztosan törölni szeretnéd <strong>{deletingUser?.displayName}</strong> felhasználót?
-              Ez a művelet nem vonható vissza — a fiók és az összes hozzá tartozó adat véglegesen törlődik.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeletingUser(null)}>
-              Mégse
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={actionPending === deletingUser?.uid}
-              onClick={() => deletingUser && handleDelete(deletingUser)}
-            >
-              {actionPending === deletingUser?.uid ? 'Törlés...' : 'Törlés'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deletingUser !== null}
+        onOpenChange={(open) => { if (!open) setDeletingUser(null) }}
+        title="Felhasználó törlése"
+        description={`Biztosan törölni szeretnéd ${deletingUser?.displayName ?? ''} felhasználót? Ez a művelet nem vonható vissza — a fiók és az összes hozzá tartozó adat véglegesen törlődik.`}
+        confirmLabel="Törlés"
+        onConfirm={async () => { if (deletingUser) await handleDelete(deletingUser) }}
+      />
     </div>
   )
 }

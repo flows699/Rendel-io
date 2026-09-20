@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { IngredientDialog, refillIngredient, softDeleteIngredient, useIngredients } from '@/features/ingredients'
@@ -36,6 +37,7 @@ export function IngredientsPage() {
   const { ingredients, loading } = useIngredients()
   const [dialogIngredient, setDialogIngredient] = useState<Ingredient | null | undefined>(undefined)
   const [refillAmounts, setRefillAmounts] = useState<Record<string, string>>({})
+  const [deletingIngredient, setDeletingIngredient] = useState<Ingredient | null>(null)
 
   function handleRefill(id: string) {
     const raw = refillAmounts[id]
@@ -136,7 +138,7 @@ export function IngredientsPage() {
                           <Button
                             variant="destructive"
                             size="sm"
-                            onClick={() => softDeleteIngredient(ing.id)}
+                            onClick={() => setDeletingIngredient(ing)}
                           >
                             Törlés
                           </Button>
@@ -157,6 +159,15 @@ export function IngredientsPage() {
           onClose={() => setDialogIngredient(undefined)}
         />
       )}
+
+      <ConfirmDialog
+        open={deletingIngredient !== null}
+        onOpenChange={(open) => { if (!open) setDeletingIngredient(null) }}
+        title="Alapanyag törlése"
+        description={`Biztosan törlöd a(z) "${deletingIngredient?.name ?? ''}" alapanyagot? Az őt használó receptek ettől még hivatkozni fognak rá.`}
+        confirmLabel="Törlés"
+        onConfirm={async () => { if (deletingIngredient) await softDeleteIngredient(deletingIngredient.id) }}
+      />
     </div>
   )
 }

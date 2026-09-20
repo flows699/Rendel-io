@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -33,6 +34,7 @@ export function ProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState<ProductCategory | 'all'>('all')
   const [dialogProduct, setDialogProduct] = useState<Product | null | undefined>(undefined)
   const [recipeProduct, setRecipeProduct] = useState<Product | null>(null)
+  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null)
 
   const productsWithRecipe = new Set(recipes.map((r) => r.productId))
 
@@ -132,7 +134,7 @@ export function ProductsPage() {
                         <Button
                           variant="destructive"
                           size="sm"
-                          onClick={() => softDeleteProduct(product.id)}
+                          onClick={() => setDeletingProduct(product)}
                         >
                           Törlés
                         </Button>
@@ -156,6 +158,15 @@ export function ProductsPage() {
       {recipeProduct && (
         <RecipeEditor product={recipeProduct} onClose={() => setRecipeProduct(null)} />
       )}
+
+      <ConfirmDialog
+        open={deletingProduct !== null}
+        onOpenChange={(open) => { if (!open) setDeletingProduct(null) }}
+        title="Termék törlése"
+        description={`Biztosan törlöd a(z) "${deletingProduct?.name ?? ''}" terméket? A termék eltűnik a listákból, a korábbi rendelések érintetlenek maradnak.`}
+        confirmLabel="Törlés"
+        onConfirm={async () => { if (deletingProduct) await softDeleteProduct(deletingProduct.id) }}
+      />
     </div>
   )
 }

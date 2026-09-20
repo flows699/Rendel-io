@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { aggregateBillsByPeriod, calcTotalTips, useAllBills } from '@/features/billing'
 import type { BillPeriod } from '@/features/billing'
@@ -200,21 +200,7 @@ export function BillsPage() {
                           {formatHuf(bill.tipHuf ?? 0)}
                         </td>
                         <td className="px-4 py-3">
-                          {bill.paid ? (
-                            <Badge
-                              variant="outline"
-                              className="border-success/50 bg-success/10 text-success"
-                            >
-                              Fizetett
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="border-warning/50 bg-warning/15 text-warning-foreground"
-                            >
-                              Nyitott
-                            </Badge>
-                          )}
+                          <StatusBadge kind="bill" paid={bill.paid} />
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">{createdAt}</td>
                       </tr>
