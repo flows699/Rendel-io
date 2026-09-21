@@ -48,6 +48,18 @@ export const completeOrderItem = onCall(async (request) => {
         )
       }
 
+      // Defence in depth against a forged quantity. firestore.rules already
+      // pins a 'new' item's quantity to a positive int, but this function is
+      // what multiplies it by the recipe amount: a negative value would flip
+      // every deduction below into an increment, minting stock out of nothing.
+      // The rule and this check must both fail for that to happen.
+      if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+        throw new HttpsError(
+          'failed-precondition',
+          'A tétel mennyisége érvénytelen',
+        )
+      }
+
       const recipeRef = firestore.doc(`recipes/${item.productId}`)
       const recipeSnap = await tx.get(recipeRef)
 

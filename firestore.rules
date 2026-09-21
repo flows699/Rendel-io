@@ -90,10 +90,18 @@ service cloud.firestore {
         // Bartender cannot directly set status='ready' — must use completeOrderItem function.
         // Waiter can mark a 'ready' item as 'served' when delivered to the table.
         allow update: if (
-          // Waiter/admin edits 'new' items (adjust quantity or cancel)
+          // Waiter/admin edits a 'new' item: adjust its quantity, or cancel it.
+          // Nothing else on the doc may move. completeOrderItem multiplies the
+          // recipe amount by `quantity`, so a negative or fractional value would
+          // turn the stock deduction into an increase; re-pointing productId
+          // would deduct one drink's ingredients while billing another's price.
           isOneOf(['waiter', 'admin']) &&
           resource.data.status == 'new' &&
-          request.resource.data.status in ['new', 'cancelled']
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'quantity']) &&
+          request.resource.data.status in ['new', 'cancelled'] &&
+          request.resource.data.quantity is int &&
+          request.resource.data.quantity > 0
         ) || (
           // Waiter/admin marks a ready item as served when delivered to the table
           isOneOf(['waiter', 'admin']) &&

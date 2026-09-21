@@ -420,6 +420,90 @@ describe('/orders/{id}/items', () => {
     )
   })
 
+  // ── a 'new' item's editable surface ──────────────────────────────────────
+  //
+  // A waiter adjusts quantity or cancels a line before the bar picks it up.
+  // Nothing else on the doc may move: completeOrderItem multiplies the recipe
+  // amount by `quantity`, so a negative or fractional quantity would turn a
+  // stock deduction into a stock *increase*, and re-pointing productId would
+  // deduct a cheap drink's ingredients while billing an expensive one.
+
+  it('waiter can adjust the quantity of a new item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/newq1').set({ status: 'new', quantity: 1 })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('orders/o1/items/newq1').update({ quantity: 3 }),
+    )
+  })
+
+  it('waiter can cancel a new item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/newq2').set({ status: 'new', quantity: 1 })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('orders/o1/items/newq2').update({ status: 'cancelled' }),
+    )
+  })
+
+  it('waiter cannot set a negative quantity on a new item (stock inflation)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/newq3').set({ status: 'new', quantity: 1 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/newq3').update({ quantity: -100 }),
+    )
+  })
+
+  it('waiter cannot set a zero quantity on a new item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/newq4').set({ status: 'new', quantity: 1 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/newq4').update({ quantity: 0 }),
+    )
+  })
+
+  it('waiter cannot set a fractional quantity on a new item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/newq5').set({ status: 'new', quantity: 1 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/newq5').update({ quantity: 1.5 }),
+    )
+  })
+
+  it('waiter cannot re-point productId on a new item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore()
+        .doc('orders/o1/items/newq6')
+        .set({ status: 'new', quantity: 1, productId: 'cheap', priceHufSnapshot: 700 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/newq6').update({ productId: 'expensive' }),
+    )
+  })
+
+  it('waiter cannot rewrite priceHufSnapshot on a new item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore()
+        .doc('orders/o1/items/newq7')
+        .set({ status: 'new', quantity: 1, productId: 'p1', priceHufSnapshot: 700 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/newq7').update({ priceHufSnapshot: 1 }),
+    )
+  })
+
+  it('waiter cannot attach a billId to a new item', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/newq8').set({ status: 'new', quantity: 1 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/newq8').update({ billId: 'b1' }),
+    )
+  })
+
   it('waiter can mark ready item as served', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('orders/o1/items/item3').set({ status: 'ready' })

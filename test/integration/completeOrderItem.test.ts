@@ -165,6 +165,38 @@ describe('completeOrderItem', () => {
     }
   })
 
+  it('forged negative quantity — refuses instead of minting stock', async () => {
+    await seedHappyPath()
+    // Written with the admin SDK, so it bypasses firestore.rules the way a
+    // rules regression (or a doc predating the rule) would. The function is
+    // the second line of defence: without its own check, 40ml × -100 would
+    // increment the rum by 4000ml.
+    await adminFirestore().doc('orders/o1/items/item1').update({ quantity: -100 })
+    await signInAs('bartender')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/failed-precondition',
+    })
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(200)
+    const itemSnap = await adminFirestore().doc('orders/o1/items/item1').get()
+    expect(itemSnap.data()?.status).toBe('new')
+  })
+
+  it('forged fractional quantity — refuses', async () => {
+    await seedHappyPath()
+    await adminFirestore().doc('orders/o1/items/item1').update({ quantity: 1.5 })
+    await signInAs('bartender')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/failed-precondition',
+    })
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(200)
+  })
+
   it('concurrent calls — stock never goes negative', async () => {
     await adminFirestore().doc('ingredients/rum').set({
       name: 'White Rum', baseUnit: 'ml', currentAmount: 40, lowStockThreshold: 0, active: true,

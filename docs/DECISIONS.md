@@ -6,6 +6,18 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-20 — A 'new' order item's editable surface is two fields, checked twice
+
+**Context**: the `items` update rule let a waiter/admin write *anything* on an item still in `new` status — the branch checked only the old and new `status`, with no `affectedKeys()` restriction, unlike every other branch in the same rule. `completeOrderItem` then multiplied the recipe amount by `item.quantity` without re-validating it. A waiter could set `quantity: -100` from the console; the bartender's next "Kész" tap computed `needed = amount * -100`, sailed through `currentAmount < needed` (false for a negative number), and ran `increment(+100 * amount)` — **minting ingredients out of nothing**. A fractional quantity, or re-pointing `productId` at an expensive recipe while keeping the cheap `priceHufSnapshot`, exploited the same gap.
+
+**Decision**: narrow the branch to `hasOnly(['status', 'quantity'])` with `quantity is int && quantity > 0`, and add an independent integer/positivity check inside the `completeOrderItem` transaction. Both must fail for stock to move wrongly. The rule is the boundary; the function is what does the arithmetic, and the thing doing the arithmetic does not get to assume its input was already checked.
+
+**Alternatives considered**: fixing only the rule — rejected: the rule is the one thing a future edit can loosen by accident, and the function is where the damage happens. Fixing only the function — rejected: it leaves `productId` and `priceHufSnapshot` freely rewritable, which corrupts the bill even when stock is safe. Moving quantity edits into a callable — rejected as disproportionate: adjusting a line before the bar picks it up is not a privileged operation, it just needs a bounded write surface.
+
+**Consequences**: eight rules tests pin the allowed and denied keys (they failed before the fix, which is what proved the hole), and two integration tests forge a negative and a fractional quantity through the Admin SDK to confirm the function refuses on its own.
+
+---
+
 ### 2026-09-20 — A waiter may clear a reservation, but never write one
 
 **Context**: `freeTable` writes `{ status: 'free', reservation: null }`, while the waiter rule allowed `hasOnly(['status'])`. Every waiter tap on "🟢 Asztal felszabadítása" was therefore denied by `firestore.rules` — the button could only ever work for an admin. It went unnoticed because the integration tests ran against the emulator unauthenticated, so they never exercised the waiter's rule path. It also made the 2026-05-29 "reservation stays until an admin clears it" limitation worse than documented: the waiter could not free the table at all, not merely leave a stale reservation behind.
