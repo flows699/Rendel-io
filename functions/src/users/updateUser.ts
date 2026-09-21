@@ -31,11 +31,22 @@ export const updateUser = onCall(async (request) => {
   const firestoreUpdate: Record<string, string> = { displayName, role }
   if (email) firestoreUpdate.email = email
 
+  const previousRole = (await admin.auth().getUser(uid)).customClaims?.['role']
+
   await Promise.all([
     admin.auth().updateUser(uid, authUpdate),
     admin.auth().setCustomUserClaims(uid, { role }),
     admin.firestore().collection('users').doc(uid).update(firestoreUpdate),
   ])
+
+  // A new claim only reaches the client on its next token refresh, so a
+  // demoted user would keep the old role for up to an hour. Revoking forces
+  // that refresh to fail: the client must sign in again and picks up the new
+  // claim. Only on an actual role change — revoking on a rename would sign
+  // people out for nothing.
+  if (previousRole !== role) {
+    await admin.auth().revokeRefreshTokens(uid)
+  }
 
   return { success: true }
 })

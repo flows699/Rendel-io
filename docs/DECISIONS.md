@@ -30,6 +30,18 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-20 — Deactivating or demoting a user revokes their session
+
+**Context**: `deactivateUser`, `updateUser` and `deleteUser` changed the Auth record and the `/users` doc but never called `revokeRefreshTokens`. A custom claim only reaches the client on its next token refresh, so a demoted user kept their old `role` — and with it their old rules access — for as long as their current ID token lived. `firestore.rules` does not read the `active` field either, so a disabled account's open tab kept working.
+
+**Decision**: revoke in `deactivateUser` unconditionally, and in `updateUser` only when the role actually changed — signing someone out because a typo in their name was fixed would be its own bug. `deleteUser` is left alone: the account record that would carry the revocation timestamp is being deleted anyway.
+
+**Alternatives considered**: checking `active` in `firestore.rules` via `get(/users/$(uid))` — rejected for now: it adds a document read to every rule evaluation. Putting `active` in the custom claim is the cheaper version of that idea and remains open.
+
+**Consequences**: this caps the exposure window, it does not close it. Firestore rules do not consult revocation state, so an already-issued ID token still passes until it expires; what revocation prevents is the client minting a replacement. Be precise about this distinction in the defence rather than claiming instant lockout.
+
+---
+
 ### 2026-09-20 — A waiter may clear a reservation, but never write one
 
 **Context**: `freeTable` writes `{ status: 'free', reservation: null }`, while the waiter rule allowed `hasOnly(['status'])`. Every waiter tap on "🟢 Asztal felszabadítása" was therefore denied by `firestore.rules` — the button could only ever work for an admin. It went unnoticed because the integration tests ran against the emulator unauthenticated, so they never exercised the waiter's rule path. It also made the 2026-05-29 "reservation stays until an admin clears it" limitation worse than documented: the waiter could not free the table at all, not merely leave a stale reservation behind.

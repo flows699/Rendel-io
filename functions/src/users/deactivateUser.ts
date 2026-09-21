@@ -29,5 +29,11 @@ export const deactivateUser = onCall(async (request) => {
     admin.firestore().collection('users').doc(uid).update({ active: false }),
   ])
 
+  // Disabling blocks new sign-ins but leaves any already-issued ID token
+  // usable until it expires. Revoking the refresh token means the client
+  // cannot mint a replacement, so the session ends at the next refresh
+  // instead of lasting as long as the user keeps the tab open.
+  await admin.auth().revokeRefreshTokens(uid)
+
   return { success: true }
 })
