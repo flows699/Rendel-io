@@ -8,6 +8,13 @@ export function moveItemToInProgress(orderId: string, itemId: string) {
   })
 }
 
+/** Puts a started item back in the queue (picked up by mistake, or paused). */
+export function moveItemToNew(orderId: string, itemId: string) {
+  return updateDoc(doc(db, 'orders', orderId, 'items', itemId), {
+    status: 'new',
+  })
+}
+
 interface CompleteOrderItemInput {
   orderId: string
   itemId: string

@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { useAllBills, periodKey } from '@/features/billing'
-import { useBarItems } from '@/features/bar'
 import { useIngredients } from '@/features/ingredients'
 import { useTables } from '@/features/tables'
 import { formatHuf } from '@/lib/format'
@@ -27,7 +26,6 @@ export function DashboardPage() {
   const { tables, loading: tablesLoading } = useTables()
   const { ingredients, loading: ingredientsLoading } = useIngredients()
   const { bills, loading: billsLoading } = useAllBills()
-  const { newItems, inProgressItems, loading: barLoading } = useBarItems()
 
   const occupiedCount = tables.filter((t) => t.status === 'occupied').length
   const lowStockIngredients = ingredients.filter(
@@ -55,9 +53,6 @@ export function DashboardPage() {
   const openCount = openBills.length
   const openTotal = openBills.reduce((sum, b) => sum + b.totalHuf, 0)
 
-  // Bar queue: items currently being prepared
-  const barQueueCount = newItems.length + inProgressItems.length
-
   // 7-day bar chart data
   const last7Days = useMemo(() => buildLast7Days(), [])
   const revenueByDay = useMemo(() => {
@@ -83,7 +78,7 @@ export function DashboardPage() {
       <h1 className="text-2xl font-semibold">Áttekintés</h1>
 
       {/* ── Stat cards ── */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard
           label="Napi bevétel"
           value={billsLoading ? '…' : formatHuf(todayRevenue)}
@@ -111,11 +106,6 @@ export function DashboardPage() {
           value={ingredientsLoading ? '…' : String(lowStockIngredients.length)}
           highlight={lowStockIngredients.length > 0}
           danger
-        />
-        <StatCard
-          label="Bárpult sor"
-          value={barLoading ? '…' : String(barQueueCount)}
-          highlight={barQueueCount > 0}
         />
       </div>
 

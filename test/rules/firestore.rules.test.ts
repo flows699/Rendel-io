@@ -393,6 +393,24 @@ describe('/orders/{id}/items', () => {
     )
   })
 
+  it('bartender can move an in_progress item back to new', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/item2b').set({ status: 'in_progress' })
+    })
+    await assertSucceeds(
+      ctx('bartender').firestore().doc('orders/o1/items/item2b').update({ status: 'new' }),
+    )
+  })
+
+  it('bartender cannot move an in_progress item to ready', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/item2c').set({ status: 'in_progress' })
+    })
+    await assertFails(
+      ctx('bartender').firestore().doc('orders/o1/items/item2c').update({ status: 'ready' }),
+    )
+  })
+
   it('admin cannot directly set status to ready (must use Cloud Function)', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('orders/o1/items/item5').set({ status: 'new' })

@@ -30,6 +30,16 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-20 — Bartender may move a card back from Folyamatban to Új
+
+**Context**: the Kanban board was one-way. A card tapped by mistake could only go forward, and going forward is `completeOrderItem` — which deducts stock.
+
+**Decision**: allow `new ↔ in_progress` in both directions for bartender and admin, as a `status`-only write. The rules branch lists both allowed values on both sides and requires the value to actually change, so `ready` stays unreachable from the client — it remains exclusively `completeOrderItem`'s to set, because that is what deducts ingredients.
+
+**Consequences**: the security boundary is unchanged; only the harmless half of the queue became bidirectional.
+
+---
+
 ### 2026-09-20 — Mobile drawer instead of a second layout (and no shadcn `sheet`)
 
 **Context**: `SidebarLayout` hardcoded a 240px rail with no breakpoint behaviour. On a 768px tablet — the device the waiter actually works on — that is a third of the viewport, and on a phone the content column becomes unusable. The project's own rule ("touch targets ≥ 44×44px, waiters use tablets") was being violated by the most-tapped controls: the quantity steppers and the "Kihozva" button were 28px.

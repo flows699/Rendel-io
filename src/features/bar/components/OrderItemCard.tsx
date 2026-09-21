@@ -5,10 +5,16 @@ import type { BarItem } from '../hooks/useBarItems'
 interface Props {
   item: BarItem
   onMoveToInProgress?: (item: BarItem) => void
+  onMoveBack?: (item: BarItem) => void
   onComplete?: (item: BarItem) => Promise<void>
 }
 
-export function OrderItemCard({ item, onMoveToInProgress, onComplete }: Props) {
+export function OrderItemCard({
+  item,
+  onMoveToInProgress,
+  onMoveBack,
+  onComplete,
+}: Props) {
   return (
     <div className="rounded-lg border bg-card p-3 shadow-sm">
       <div className="mb-2 flex items-start justify-between gap-2">
@@ -40,6 +46,16 @@ export function OrderItemCard({ item, onMoveToInProgress, onComplete }: Props) {
           onClick={() => onComplete(item)}
         >
           ✓ Kész
+        </Button>
+      )}
+      {onMoveBack && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-1 h-11 w-full text-muted-foreground"
+          onClick={() => onMoveBack(item)}
+        >
+          ← Vissza az újakhoz
         </Button>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { completeOrderItemFn, moveItemToInProgress } from '../api'
+import { completeOrderItemFn, moveItemToInProgress, moveItemToNew } from '../api'
 import { useBarItems, type BarItem } from '../hooks/useBarItems'
 import { groupByTable } from '../utils'
 import { KanbanColumn } from './KanbanColumn'
@@ -9,10 +9,12 @@ import { OrderItemCard } from './OrderItemCard'
 function TableGroups({
   items,
   onMoveToInProgress,
+  onMoveBack,
   onComplete,
 }: {
   items: BarItem[]
   onMoveToInProgress?: (item: BarItem) => void
+  onMoveBack?: (item: BarItem) => void
   onComplete?: (item: BarItem) => Promise<void>
 }) {
   return (
@@ -27,6 +29,7 @@ function TableGroups({
               key={`${item.orderId}-${item.id}`}
               item={item}
               onMoveToInProgress={onMoveToInProgress}
+              onMoveBack={onMoveBack}
               onComplete={onComplete}
             />
           ))}
@@ -53,6 +56,16 @@ export function KanbanBoard() {
     } catch {
       clearItemStatusOptimistic(item.orderId, item.id)
       toast.error('Nem sikerült folyamatba tenni a tételt')
+    }
+  }
+
+  async function handleMoveBack(item: BarItem) {
+    setItemStatusOptimistic(item.orderId, item.id, 'new')
+    try {
+      await moveItemToNew(item.orderId, item.id)
+    } catch {
+      clearItemStatusOptimistic(item.orderId, item.id)
+      toast.error('Nem sikerült visszatenni a tételt az újak közé')
     }
   }
 
@@ -98,7 +111,11 @@ export function KanbanBoard() {
         count={inProgressItems.length}
         accentClass="text-amber-600"
       >
-        <TableGroups items={inProgressItems} onComplete={handleComplete} />
+        <TableGroups
+          items={inProgressItems}
+          onMoveBack={handleMoveBack}
+          onComplete={handleComplete}
+        />
       </KanbanColumn>
 
       <KanbanColumn
