@@ -504,6 +504,39 @@ admin role away.
 
 ---
 
+### 2026-09-21 — Theme preference is per device (localStorage), applied before first paint
+
+**Context**: the app shipped light-only. A bar at night is dim, and a bright
+white tablet on the counter is glaring; the admin also wanted a way to make the
+UI feel more like "their" venue. The `.dark` token set already existed but had
+no switch.
+
+**Decision**: light / dark / system mode plus four accent palettes (wine, olive,
+night blue, amber). The choice is stored in `localStorage` under
+`rendelio-theme` and parsed with Zod (`src/lib/theme.ts`) — malformed values
+fall back field-by-field to `system` + `wine`. A tiny inline script in
+`index.html` applies the `.dark` class and `data-accent` before React mounts;
+`ThemeProvider` takes over afterwards and follows OS changes in `system` mode.
+Accents are pure CSS-variable overrides keyed on `[data-accent]`, so every
+shadcn component and status color follows without code changes.
+
+**Alternatives considered**:
+- *Per user in Firestore (`/users/{uid}`)*: rejected — a device is shared by
+  several staff and its lighting does not change with who is logged in; it
+  would also need schema, converter and rules changes for a cosmetic setting.
+- *Venue-wide in `/settings/general`*: rejected for the same reason — the bar
+  tablet and the office laptop want different modes.
+- *A theming library (`next-themes` etc.)*: rejected per the "no new
+  libraries" rule; the logic is ~60 lines and unit-tested.
+
+**Consequences**: the preference does not follow a user between devices, and
+the key/defaults are duplicated in `index.html` (commented, mirrors
+`theme.ts`). Every color in feature code must now come from a theme token —
+raw Tailwind palette classes (`green-500`, `amber-50`) would break in dark
+mode — see `docs/UI_DESIGN.md`.
+
+---
+
 ## Template
 
 ### YYYY-MM-DD — Short decision title

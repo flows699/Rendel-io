@@ -1,38 +1,65 @@
 # UI Design System
 
-## Theme: borvörös ("wine red") + warm grays
+## Theme: warm linen + borvörös ("wine red") accent
 
-Defined in `src/index.css` via shadcn-style CSS variables. **Light theme only** — there is no dark-mode toggle (`color-scheme: light` is set explicitly). Some components still carry `dark:` utility classes; they are inert and kept only so a future dark theme is a config change, not a rewrite.
+Defined in `src/index.css` via shadcn-style CSS variables. Light and dark token
+sets both exist; the **mode (light / dark / system) and accent are chosen per
+device** in Beállítások → Megjelenés, or with the sun/moon toggle in the
+sidebar. Logic: `src/lib/theme.ts` + `src/features/theme/`; the pre-paint init
+lives in `index.html`. See `docs/DECISIONS.md` (2026-09-21).
 
-### Light theme variables (HSL)
+- `.dark` on `<html>` switches the token set; `data-accent` on `<html>`
+  overrides `--primary` / `--ring`. `[data-accent]` also works on any element
+  (the picker swatches use it to preview an accent in place).
+- Accents: `wine` (default, `348 60% 35%`), `olive`, `night`, `amber` — each with
+  a lighter variant under `.dark`.
+- Layering: `--background` is a warm linen off-white, `--card` pure white,
+  `--sidebar` a slightly deeper warm tone. Dark mode mirrors this with warm
+  near-blacks.
+- `--chart-1..5` are derived from `--primary` with `color-mix`, so charts follow
+  the accent.
+
+### Token rule (non-negotiable)
+
+**Never use raw Tailwind palette colors** (`green-500`, `amber-50`, `text-white`,
+hex values) in feature code. Use tokens: `primary`, `success`, `warning`,
+`info`, `destructive`, `muted`, `card`, `sidebar-*`. Raw colors do not change
+with the theme and become unreadable in dark mode. `dark:` utilities are
+rarely needed — the tokens already switch.
+
+### Light theme variables (HSL, excerpt)
 ```css
---background:         0 0% 100%;
+--background:         36 25% 97.5%;   /* warm linen */
 --foreground:         20 14% 12%;     /* warm near-black */
---primary:            348 60% 35%;    /* deep wine red */
---primary-foreground: 0 0% 98%;
---muted:              30 8% 95%;      /* warm gray bg */
+--card:               0 0% 100%;
+--primary:            348 60% 35%;    /* deep wine red (default accent) */
+--muted:              32 14% 94%;
 --muted-foreground:   25 6% 40%;
---accent:             30 8% 92%;
---border:             25 10% 88%;
---input:              25 10% 88%;
---ring:               348 60% 35%;
---destructive:        0 75% 45%;
---success:            142 55% 35%;    /* status: ready */
---warning:            35 90% 50%;     /* status: new */
---info:               215 70% 45%;    /* status: in_progress */
+--border:             28 14% 87%;
+--sidebar:            33 22% 94%;
+--success:            142 55% 35%;    /* status: ready / free */
+--warning:            35 90% 50%;     /* status: in progress / reserved */
+--info:               215 70% 45%;
+--destructive:        0 75% 45%;      /* occupied, low stock */
 ```
 
 ## Status colors (OrderItem statuses)
 
 | Status | Color | Tailwind classes |
 |---|---|---|
-| `new` | warm amber | `bg-warning/15 text-warning-foreground border-warning/30` |
-| `in_progress` | blue | `bg-info/15 text-info-foreground border-info/30` |
-| `ready` | green | `bg-success/15 text-success-foreground border-success/30` |
+| `new` | outline | default outline badge |
+| `in_progress` | amber tint | `bg-warning/15 text-warning-foreground border-warning/50` |
+| `ready` | green tint, pulsing (solid green is reserved for the "Kihozva" button) | `bg-success/15 text-success border-success/50 animate-pulse` |
 | `served` | muted | `bg-muted text-muted-foreground` |
 | `cancelled` | gray, strikethrough | `bg-muted text-muted-foreground line-through` |
 
 Use the `<StatusBadge />` component from `src/components/shared/StatusBadge.tsx` — `kind="orderItem"`, `kind="table"` or `kind="bill"`. Table status colors live in `src/components/shared/status-colors.ts` (a plain module, so React Fast Refresh keeps working) and are imported by both the badge and the floor-plan `TableShape`. **Do not hand-code these classes** in each feature.
+
+## Icons & brand
+
+- Icons: **Hugeicons** (`@hugeicons/react` + `@hugeicons/core-free-icons`), stroke width `1.8`, 20px in navigation. Every sidebar nav item has an icon (`NavItem.icon`).
+- Brand mark: `src/components/shared/BrandMark.tsx` — a wine glass on an accent tile; `public/favicon.svg` is the same drawing in wine.
+- Page titles: `src/components/shared/PageHeader.tsx` (title + one-line description + actions).
 
 ## Typography
 

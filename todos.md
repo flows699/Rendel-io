@@ -405,3 +405,15 @@ mellett hozzájuk nyúlni a védés előtt nettó kockázat. A dolgozat
 **Tesztek (egykori 7. fázis)**
 - Az integrációs tesztek ne replikálják a tesztelt kód logikáját
 - 5 jelenleg teszteletlen függvény lefedése
+
+---
+
+## M18 — Megjelenés: design polish + témaválasztó (2026-09-21)
+
+- [x] Téma infrastruktúra: `src/lib/theme.ts` (Zod-dal validált localStorage pref) + `ThemeProvider`, villanásmentes init az `index.html`-ben
+- [x] Világos / Sötét / Rendszer mód + 4 akcentszín (Borvörös, Olíva, Éjkék, Borostyán) — eszközönként
+- [x] `ThemePicker` a Beállítások „Megjelenés" szekciójában, `ThemeToggle` a sidebarban (minden szerepkörnek)
+- [x] Nyers Tailwind színek → tokenek (`success` / `warning` / `info` / `destructive`), hogy sötét módban is olvasható legyen
+- [x] Sidebar: ikonok (hugeicons), márkajel, felhasználó blokk; saját favicon; `lang="hu"`, cím „Rendel.io"
+- [x] Egységes `PageHeader`, táblázat-stílus, Dashboard ikonos stat-kártyák, kétoszlopos login
+- [x] Tesztek: `src/lib/theme.test.ts`
