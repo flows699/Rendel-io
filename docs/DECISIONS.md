@@ -6,6 +6,30 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-20 — A waiter may clear a reservation, but never write one
+
+**Context**: `freeTable` writes `{ status: 'free', reservation: null }`, while the waiter rule allowed `hasOnly(['status'])`. Every waiter tap on "🟢 Asztal felszabadítása" was therefore denied by `firestore.rules` — the button could only ever work for an admin. It went unnoticed because the integration tests ran against the emulator unauthenticated, so they never exercised the waiter's rule path. It also made the 2026-05-29 "reservation stays until an admin clears it" limitation worse than documented: the waiter could not free the table at all, not merely leave a stale reservation behind.
+
+**Decision**: widen the waiter branch to `hasOnly(['status', 'reservation'])`, keep the `free` / `occupied` value check, and allow the `reservation` key **only** when the new value is `null`. Clearing is what freeing a table means; creating or editing a reservation stays admin-only, so the attack surface grows by exactly one erasable field on a table the waiter may already flip.
+
+**Alternatives considered**: splitting `freeTable` into a status write plus an admin-only reservation clear — rejected, it drops atomicity (a table could end up free while still showing a reservation) for no security gain. Leaving the reservation untouched by `freeTable` — rejected: a stale reservation on a freed table misleads the next waiter, which is the exact complaint the original limitation records.
+
+**Consequences**: the emulator-backed `freeTable` tests now sign in as a waiter, which is who actually presses the button.
+
+---
+
+### 2026-09-20 — A table is seated by its first item, not by opening the order
+
+**Context**: `createOrder` flipped `Table.status` to `occupied` in the same call that created the order. A waiter who tapped a free (green) table, looked at the menu and backed out left it red, with an empty `open` order attached — and the next tap created a *second* open order for the same table, which `useActiveOrder` (a `limit(1)` query) would then pick between arbitrarily.
+
+**Decision**: split the two events. `openOrderForTable` returns the table's existing open order or creates one, and never writes the table. `addOrderItem` became a transaction that writes the item and, only when the table is not already `occupied`, seats it. Leaving the order page with zero items cancels the empty order.
+
+**Alternatives considered**: creating the order lazily on the first item — rejected, the order id is in the route (`/tables/:tableId/order/:orderId`) and the page would have to handle an id-less state. A scheduled cleanup of empty orders — rejected as machinery for a case the reuse lookup already makes harmless.
+
+**Consequences**: "occupied" now means "has ordered something", which is what the floor plan's colour was always read as. `addOrderItem` costs one extra document read per item.
+
+---
+
 ### 2026-09-20 — Mobile drawer instead of a second layout (and no shadcn `sheet`)
 
 **Context**: `SidebarLayout` hardcoded a 240px rail with no breakpoint behaviour. On a 768px tablet — the device the waiter actually works on — that is a third of the viewport, and on a phone the content column becomes unusable. The project's own rule ("touch targets ≥ 44×44px, waiters use tablets") was being violated by the most-tapped controls: the quantity steppers and the "Kihozva" button were 28px.
@@ -127,6 +151,7 @@ Append-only log of significant architecture and design decisions. Each entry hel
 ### 2026-05-29 — Reservation stays on table after waiter seats guest
 **Context**: When a waiter creates an order at a reserved table the status flips to `occupied`, but the `reservation` object remains (security rule only allows `status` update for waiters).
 **Decision**: Accept this as a known limitation. Admin clears the reservation explicitly. The alternative (allowing waiter to also update `reservation`) adds rule complexity and a wider attack surface for negligible UX gain — the admin already monitors the table view in real time.
+**Superseded on 2026-09-20** — see below: the status-only rule turned out to break "Asztal felszabadítása" for waiters outright, so clearing a reservation is now allowed (setting one still is not).
 
 ---
 

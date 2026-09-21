@@ -141,6 +141,32 @@ describe('/tables', () => {
     )
   })
 
+  it('waiter can free a table and clear its reservation in one write', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('tables/t1').set({
+        number: 1,
+        capacity: 4,
+        status: 'occupied',
+        reservation: { guestName: 'Teszt Elek', time: null },
+      })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('tables/t1').update({ status: 'free', reservation: null }),
+    )
+  })
+
+  it('waiter cannot write a non-null reservation', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('tables/t1').set({ number: 1, capacity: 4, status: 'free', reservation: null })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('tables/t1').update({
+        status: 'occupied',
+        reservation: { guestName: 'Hamis Foglalás', time: null },
+      }),
+    )
+  })
+
   it('bartender cannot update tables', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('tables/t1').set({ number: 1, status: 'free' })

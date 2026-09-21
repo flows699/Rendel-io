@@ -15,18 +15,22 @@ service cloud.firestore {
 
     // /tables
     // Admin can write anything (geometry, capacity, reservations, status).
-    // Waiter can only flip status (free ↔ occupied) when opening/closing orders.
-    // Note: when a waiter seats a guest at a reserved table the `reservation` field
-    // stays until an admin clears it — acceptable for now (documented in DECISIONS.md).
+    // Waiter can flip status (free ↔ occupied) when opening/closing orders, and
+    // may clear a reservation while doing so — freeing a table means the guest
+    // has left, so a reservation left behind would only mislead the next waiter.
     match /tables/{id} {
       allow read:   if isSignedIn();
       allow write:  if isRole('admin');
-      // The value is checked, not just the key: without this a waiter could put
-      // the table into 'reserved' (or any string) instead of the free/occupied
-      // flip that opening and closing an order actually needs.
+      // Values are checked, not just keys: without this a waiter could put the
+      // table into 'reserved' (or any string) instead of the free/occupied flip
+      // that opening and closing an order actually needs, and could write an
+      // arbitrary reservation. Clearing is the only reservation write allowed —
+      // booking a table stays admin-only.
       allow update: if isRole('waiter') &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
-        request.resource.data.status in ['free', 'occupied'];
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reservation']) &&
+        request.resource.data.status in ['free', 'occupied'] &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['reservation']) ||
+         request.resource.data.reservation == null);
     }
 
     // /products

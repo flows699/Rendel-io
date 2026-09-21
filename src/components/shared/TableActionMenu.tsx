@@ -1,9 +1,8 @@
-import { collection, getDocs, limit, query, where } from 'firebase/firestore'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BillingDialog } from '@/features/billing'
-import { createOrder, useActiveOrder, useOrderItems } from '@/features/orders'
+import { openOrderForTable, useActiveOrder, useOrderItems } from '@/features/orders'
 import { ReservationDialog, TableDialog, freeTable } from '@/features/tables'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/components/ui/button'
@@ -14,7 +13,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { TABLE_STATUS_LABELS } from '@/components/shared/status-colors'
-import { db } from '@/lib/firebase/init'
 import type { Table } from '@shared/types/firestore'
 
 type View = 'menu' | 'reserve' | 'edit' | 'bill'
@@ -74,27 +72,12 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
     if (!user) return
     setLoading(true)
     try {
-      if (table.status === 'free' || table.status === 'reserved') {
-        const orderId = await createOrder(table.id, user.uid)
-        onClose()
-        navigate(`${tablesBasePath}/${table.id}/order/${orderId}`)
-      } else {
-        // Occupied: one-shot lookup for the open order
-        const q = query(
-          collection(db, 'orders'),
-          where('tableId', '==', table.id),
-          where('status', '==', 'open'),
-          limit(1),
-        )
-        const snap = await getDocs(q)
-        const orderId = snap.docs[0]?.id
-        if (orderId) {
-          onClose()
-          navigate(`${tablesBasePath}/${table.id}/order/${orderId}`)
-        } else {
-          toast.error('Nincs nyitott rendelés ennél az asztalnál')
-        }
-      }
+      // Same call for every table status: openOrderForTable reuses the open
+      // order when there is one and creates it otherwise, without seating the
+      // table — the first added item does that. See src/features/orders/api.ts.
+      const orderId = await openOrderForTable(table.id, user.uid)
+      onClose()
+      navigate(`${tablesBasePath}/${table.id}/order/${orderId}`)
     } catch {
       toast.error('Hiba az asztal megnyitásakor')
     } finally {
