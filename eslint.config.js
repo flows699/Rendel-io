@@ -40,9 +40,13 @@ export default defineConfig([
   },
   // Vendored shadcn/ui files export both components and variant helpers from the same file;
   // this is the upstream shadcn convention and HMR warnings are irrelevant for these files.
-  // AuthContext.tsx co-locates useAuth with AuthProvider — a standard React context pattern.
+  // AuthContext/ThemeContext co-locate the hook with its Provider — a standard React context pattern.
   {
-    files: ['src/components/ui/**/*.{ts,tsx}', 'src/features/auth/AuthContext.tsx'],
+    files: [
+      'src/components/ui/**/*.{ts,tsx}',
+      'src/features/auth/AuthContext.tsx',
+      'src/features/theme/ThemeContext.tsx',
+    ],
     rules: {
       'react-refresh/only-export-components': 'off',
     },

@@ -1,10 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="hu">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>rendel-io</title>
+    <title>Rendel.io</title>
+    <script>
+      // Apply the stored theme before first paint so dark mode never flashes
+      // white. Mirrors src/lib/theme.ts (STORAGE_KEY + defaults); ThemeProvider
+      // takes over once React mounts.
+      (function () {
+        var mode = 'system', accent = 'wine'
+        try {
+          var p = JSON.parse(localStorage.getItem('rendelio-theme') || '{}')
+          if (['light', 'dark', 'system'].indexOf(p.mode) >= 0) mode = p.mode
+          if (['wine', 'olive', 'night', 'amber'].indexOf(p.accent) >= 0) accent = p.accent
+        } catch (e) {}
+        var dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        var root = document.documentElement
+        root.classList.toggle('dark', dark)
+        root.dataset.accent = accent
+        root.style.colorScheme = dark ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

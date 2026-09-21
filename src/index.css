@@ -8,8 +8,6 @@
 :root {
   font: 18px/145% var(--font-sans);
   letter-spacing: 0.18px;
-  /* Only light mode — the app has no dark-mode toggle */
-  color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -19,8 +17,10 @@
     font-size: 16px;
   }
 
-  /* Rendel.io brand: borvörös (wine red) — see docs/UI_DESIGN.md */
-  --background: hsl(0 0% 100%);
+  /* Rendel.io brand: warm linen ground + borvörös (wine red) accent.
+     Light/dark and the accent are chosen per device — see docs/UI_DESIGN.md.
+     color-scheme is set from JS (src/lib/theme.ts) together with .dark. */
+  --background: hsl(36 25% 97.5%);
   --foreground: hsl(20 14% 12%);
 
   --card: hsl(0 0% 100%);
@@ -32,19 +32,19 @@
   --primary: hsl(348 60% 35%);
   --primary-foreground: hsl(0 0% 98%);
 
-  --secondary: hsl(30 8% 92%);
+  --secondary: hsl(30 12% 92%);
   --secondary-foreground: hsl(20 14% 12%);
 
-  --muted: hsl(30 8% 95%);
+  --muted: hsl(32 14% 94%);
   --muted-foreground: hsl(25 6% 40%);
 
-  --accent: hsl(30 8% 92%);
+  --accent: hsl(30 12% 92%);
   --accent-foreground: hsl(20 14% 12%);
 
   --destructive: hsl(0 75% 45%);
 
-  --border: hsl(25 10% 88%);
-  --input: hsl(25 10% 88%);
+  --border: hsl(28 14% 87%);
+  --input: hsl(28 14% 87%);
   --ring: hsl(348 60% 35%);
 
   --success: hsl(142 55% 35%);
@@ -56,33 +56,96 @@
   --info: hsl(215 70% 45%);
   --info-foreground: hsl(0 0% 98%);
 
-  --chart-1: oklch(0.87 0 0);
-
-  --chart-2: oklch(0.556 0 0);
-
-  --chart-3: oklch(0.439 0 0);
-
-  --chart-4: oklch(0.371 0 0);
-
-  --chart-5: oklch(0.269 0 0);
+  /* Chart series derive from the accent so they follow the theme picker */
+  --chart-1: var(--primary);
+  --chart-2: color-mix(in oklab, var(--primary) 70%, var(--background));
+  --chart-3: color-mix(in oklab, var(--primary) 45%, var(--background));
+  --chart-4: color-mix(in oklab, var(--primary) 30%, var(--background));
+  --chart-5: color-mix(in oklab, var(--primary) 15%, var(--background));
 
   --radius: 0.625rem;
 
-  --sidebar: oklch(0.985 0 0);
+  --sidebar: hsl(33 22% 94%);
+  --sidebar-foreground: hsl(20 14% 12%);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: hsl(30 16% 89%);
+  --sidebar-accent-foreground: hsl(20 14% 12%);
+  --sidebar-border: hsl(28 14% 87%);
+  --sidebar-ring: var(--ring);
+}
 
-  --sidebar-foreground: oklch(0.145 0 0);
+.dark {
+  --background: hsl(20 10% 7%);
+  --foreground: hsl(30 12% 93%);
+  --card: hsl(20 9% 10.5%);
+  --card-foreground: hsl(30 12% 93%);
+  --popover: hsl(20 9% 11%);
+  --popover-foreground: hsl(30 12% 93%);
+  --primary: hsl(348 55% 60%);
+  --primary-foreground: hsl(0 0% 6%);
+  --secondary: hsl(20 8% 17%);
+  --secondary-foreground: hsl(30 12% 93%);
+  --muted: hsl(20 8% 15%);
+  --muted-foreground: hsl(25 8% 62%);
+  --accent: hsl(20 8% 17%);
+  --accent-foreground: hsl(30 12% 93%);
+  --destructive: hsl(0 72% 58%);
+  --border: hsl(25 8% 19%);
+  --input: hsl(25 8% 22%);
+  --ring: hsl(348 55% 60%);
+  --success: hsl(142 50% 48%);
+  --success-foreground: hsl(0 0% 6%);
+  --warning: hsl(38 92% 56%);
+  --warning-foreground: hsl(38 90% 88%);
+  --info: hsl(213 75% 62%);
+  --info-foreground: hsl(0 0% 6%);
+  --sidebar: hsl(20 10% 9%);
+  --sidebar-foreground: hsl(30 12% 93%);
+  --sidebar-accent: hsl(20 8% 15%);
+  --sidebar-accent-foreground: hsl(30 12% 93%);
+  --sidebar-border: hsl(25 8% 17%);
+}
 
-  --sidebar-primary: oklch(0.205 0 0);
-
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-
-  --sidebar-accent: oklch(0.97 0 0);
-
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-
-  --sidebar-border: oklch(0.922 0 0);
-
-  --sidebar-ring: oklch(0.708 0 0)
+/* ── Accent palettes ──
+   Selectors work on any element, not just <html>, so the theme picker's
+   swatches can preview each accent in place. `wine` is repeated explicitly
+   so a wine swatch still shows wine when the page runs another accent. */
+[data-accent="wine"] {
+  --primary: hsl(348 60% 35%);
+  --ring: hsl(348 60% 35%);
+}
+[data-accent="olive"] {
+  --primary: hsl(82 32% 30%);
+  --ring: hsl(82 32% 30%);
+}
+[data-accent="night"] {
+  --primary: hsl(222 52% 34%);
+  --ring: hsl(222 52% 34%);
+}
+[data-accent="amber"] {
+  --primary: hsl(26 78% 38%);
+  --ring: hsl(26 78% 38%);
+}
+.dark[data-accent="wine"],
+.dark [data-accent="wine"] {
+  --primary: hsl(348 55% 60%);
+  --ring: hsl(348 55% 60%);
+}
+.dark[data-accent="olive"],
+.dark [data-accent="olive"] {
+  --primary: hsl(78 38% 55%);
+  --ring: hsl(78 38% 55%);
+}
+.dark[data-accent="night"],
+.dark [data-accent="night"] {
+  --primary: hsl(215 70% 66%);
+  --ring: hsl(215 70% 66%);
+}
+.dark[data-accent="amber"],
+.dark [data-accent="amber"] {
+  --primary: hsl(32 85% 58%);
+  --ring: hsl(32 85% 58%);
 }
 
 #root {
@@ -140,46 +203,6 @@ body {
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-}
-
-.dark {
-  --background: hsl(20 8% 8%);
-  --foreground: hsl(30 10% 94%);
-  --card: hsl(20 8% 11%);
-  --card-foreground: hsl(30 10% 94%);
-  --popover: hsl(20 8% 11%);
-  --popover-foreground: hsl(30 10% 94%);
-  --primary: hsl(348 55% 60%);
-  --primary-foreground: hsl(0 0% 6%);
-  --secondary: hsl(20 8% 18%);
-  --secondary-foreground: hsl(30 10% 94%);
-  --muted: hsl(20 8% 18%);
-  --muted-foreground: hsl(25 6% 60%);
-  --accent: hsl(20 8% 18%);
-  --accent-foreground: hsl(30 10% 94%);
-  --destructive: hsl(0 72% 55%);
-  --border: hsl(25 10% 20%);
-  --input: hsl(25 10% 20%);
-  --ring: hsl(348 55% 60%);
-  --success: hsl(142 50% 45%);
-  --success-foreground: hsl(0 0% 6%);
-  --warning: hsl(35 90% 55%);
-  --warning-foreground: hsl(35 90% 10%);
-  --info: hsl(215 70% 55%);
-  --info-foreground: hsl(0 0% 6%);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {
