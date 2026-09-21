@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hufToEurCents, isValidEurRate, payableMinor } from './currency'
+import { hufToEurCents, isValidEurRate, payableMinor } from '@shared/lib/currency'
 
 describe('hufToEurCents', () => {
   it('converts a whole-euro amount exactly', () => {

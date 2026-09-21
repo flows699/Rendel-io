@@ -29,17 +29,32 @@ looks the way it does. Read the file for the exact predicates.
 | `/recipes/{id}` | admin, bartender | admin |
 | `/ingredients/{id}` | admin, bartender | admin. Decrements never pass through rules at all — `completeOrderItem` writes them with the Admin SDK |
 | `/{path=**}/items/{itemId}` | any signed-in | — (read-only wildcard; `collectionGroup` queries are not covered by the nested match below) |
-| `/orders/{orderId}` | any signed-in | create: waiter/admin, `waiterId == auth.uid`. Update: waiter/admin, `hasOnly(['status','updatedAt'])` with a valid status — the bartender never writes an order header, and `waiterId`/`tableId` are frozen after creation. Delete: never |
+| `/orders/{orderId}` | any signed-in | create: **nobody** — `openOrder` only. Update: waiter/admin, `hasOnly(['status','updatedAt'])` with a valid status — the bartender never writes an order header, and `waiterId`/`tableId` are frozen after creation. Delete: never |
 | `/orders/{orderId}/items/{itemId}` | any signed-in | create: waiter/admin with int quantity/price and status in `new`/`served`. Update: five explicit branches (edit a `new` line, serve a `ready` line, attach to a bill, shrink an unbilled remainder, detach from an *unpaid* bill, and bartender/admin moving a card between `new` and `in_progress` in either direction). Notably the bartender **cannot** set `ready` — only `completeOrderItem` can. Delete: never |
 | `/settings/{id}` | any signed-in (the waiter needs the EUR rate to take a payment) | write: admin only — the rate is pricing-adjacent, same authority as `/products` |
-| `/bills/{id}` | any signed-in | create: waiter/admin with `paid == false`. Update: only while unpaid, `hasOnly(['paid','paidAt','tipHuf','paymentCurrency','paidAmountMinor','eurRateHuf'])` — so `itemIds`/`totalHuf` are write-once and the payment record can only be written by the same update that settles the bill. Delete: only while unpaid (that is what "feloldás" does). The bartender has no bill access at all |
+| `/bills/{id}` | any signed-in | create: waiter/admin, with the key set pinned exactly and the values checked — `paid == false`, `paidAt == null`, `tipHuf == 0`, `totalHuf` a non-negative int, a non-empty `itemIds`, and `createdAt == request.time`. Update: **nobody** — `settleBill` only. Delete: only while unpaid (that is what "feloldás" does). The bartender has no bill access at all |
 
-Two invariants are worth calling out because the item rules exist to protect them:
+Three invariants are worth calling out because these rules exist to protect them:
 
 - **A billed line is frozen.** `quantity` may only shrink while `!billId`, so a
   bill's `totalHuf` can never drift away from the documents it references.
 - **A paid bill is final.** Detaching an item requires `get()`-ing the bill and
   finding `paid == false`, so settled history cannot be torn apart afterwards.
+- **A paid bill cannot be produced from the client at all.** No role may update
+  a `/bills` document; settlement happens only in `settleBill`.
+
+### What rules can't say, and who says it instead
+
+`createdAt == request.time` on a bill is the one place the "timestamps come
+from the server" rule is actually *enforced* rather than trusted — everywhere
+else it is the client code that calls `serverTimestamp()`. Tightening the rest
+is tracked in the M16 hardening plan.
+
+Rules also cannot compare a document against *other* documents' contents, so
+nothing here can check that a bill's `totalHuf` matches the items it
+references. A waiter can therefore write a forged total — and `settleBill`
+recomputes it from those item documents and refuses to settle a bill that
+disagrees (`BILL_TOTAL_MISMATCH`). The forged bill is never worth anything.
 
 ## Critical: writes denied here must happen via Cloud Functions
 
@@ -47,14 +62,21 @@ Two invariants are worth calling out because the item rules exist to protect the
 |---|---|---|
 | Stock decrement | Rules can't validate that decrement matches the recipe | `completeOrderItem` |
 | Setting `OrderItem.status = 'ready'` | Should only happen as part of atomic stock deduction | `completeOrderItem` |
+| Opening an order for a table | The "is there already an open one?" query has to run *inside* the creating transaction; the client SDK cannot query in a transaction | `openOrder` |
+| Settling a bill | Same reason: whether every *other* bill of the order is paid is a query, and the answer has to be read inside the transaction that frees the table | `settleBill` |
 | User creation | Client SDK would log the admin into the new account | `createUser` |
 | Role change | Custom claims require the Admin SDK | `updateUser` |
 | Disabling / re-enabling an account | `active` alone is cosmetic — the Auth account must actually be disabled | `deactivateUser` / `reactivateUser` |
 | Deleting a user | Removes the Auth account *and* the `/users` doc together | `deleteUser` |
 
-The five user-management callables validate their input with Zod and require
-`request.auth.token.role == 'admin'`; `completeOrderItem` does the same for
-`bartender` or `admin`.
+Every callable validates its input with Zod and checks the role from the claim
+via `requireRole` (`functions/src/auth.ts`): the five user-management ones
+require `admin`, `completeOrderItem` takes `bartender` or `admin`, and
+`openOrder` / `settleBill` take `waiter` or `admin`.
+
+Each also **parses** the documents it reads with the `shared/` schemas instead
+of casting them — a Firestore document is untrusted input like any other, and a
+cast let a malformed ingredient land as `increment(NaN)` in the stock level.
 
 ## Testing rules
 

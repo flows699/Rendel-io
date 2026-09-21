@@ -8,12 +8,17 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "outDir": "lib",
-    "rootDir": "src",
+    // Raised above `src` so `shared/` compiles into the same output tree.
+    // Emit therefore lands in lib/functions/src/** and lib/shared/** — see
+    // package.json "main". No @shared path alias: tsc does not rewrite the
+    // emitted commonjs require() paths, so the one relative hop lives in
+    // src/shared.ts and nothing else needs to know about it.
+    "rootDir": "..",
     "sourceMap": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "include": ["src"],
+  "include": ["src", "../shared"],
   "exclude": ["node_modules", "lib"]
 }

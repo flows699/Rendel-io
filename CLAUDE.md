@@ -47,7 +47,7 @@ rendel-io/
 ```
 
 - **Features** live in `src/features/<name>/` and never import from each other except via `index.ts`.
-- **`shared/`** is the only place importable from both `src/` and `functions/` (path alias `@shared/*`).
+- **`shared/`** is the only place importable from both `src/` and `functions/`. In `src/` it is the `@shared/*` path alias; in `functions/` it is compiled into the output tree and reached through `functions/src/shared.ts` (see `functions/CLAUDE.md` — a path alias would not survive the CommonJS emit).
 - **`docs/`** holds long-form reference; nested `CLAUDE.md` files hold tactical rules for their directory.
 
 ---
@@ -110,16 +110,18 @@ These apply in **every** part of the codebase. Violations are bugs, not stylisti
 
 ## 6. The Cloud Functions
 
-The three load-bearing ones; the full list (including the four other
-user-management callables) is in `functions/CLAUDE.md`.
+The load-bearing ones; the full list (including the four other user-management
+callables) is in `functions/CLAUDE.md`.
 
 | Function | Type | Purpose |
 |---|---|---|
 | `completeOrderItem` | callable | Atomically deduct stock per recipe + mark item ready |
+| `settleBill` | callable | Settle a bill; close the order and free the table when it was the last |
+| `openOrder` | callable | Return the table's open order, creating one only if there is none |
 | `createUser` | callable | Admin-only: create Auth user, set role claim, create `/users` doc |
 | `onIngredientUpdate` | Firestore trigger | Low-stock notification when crossing threshold (non-critical) |
 
-All sensitive writes go through these. Client-side `runTransaction` is fine for non-sensitive multi-document ops (e.g., bill splitting).
+All sensitive writes go through these. Client-side `runTransaction` is fine for multi-document ops whose correctness does not depend on a **query** (e.g., bill splitting). When it does — `settleBill`, `openOrder` — it must be a function: the client Firestore SDK cannot run a query inside a transaction, the Admin SDK can.
 
 ---
 

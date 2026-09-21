@@ -3,7 +3,8 @@
  *
  * freeTable(id, openOrderId?) is a client-side API function that:
  *  - Without orderId: plain updateDoc (table → free, reservation → null)
- *  - With orderId:    runTransaction closing the order + freeing the table atomically
+ *  - With orderId:    refuses while a bill of that order is unpaid, otherwise
+ *                     runTransaction closing the order + freeing the table atomically
  *
  * Tests exercise the transaction logic directly via the emulator client SDK
  * (the same approach used in completeOrderItem.test.ts) because api.ts uses
@@ -15,13 +16,17 @@
 import { initializeApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth, signInWithCustomToken } from 'firebase/auth'
 import {
+  collection,
   connectFirestoreEmulator,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
+  query,
   runTransaction,
   serverTimestamp,
   updateDoc,
+  where,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as admin from 'firebase-admin'
@@ -68,10 +73,20 @@ async function signIn() {
 // We replicate the function logic rather than importing api.ts because that
 // module uses import.meta.env (Vite-only) and a singleton db instance.
 
-function freeTable(id: string, openOrderId?: string | null) {
+async function assertNoUnpaidBills(orderId: string) {
+  const bills = await getDocs(
+    query(collection(db, 'bills'), where('orderId', '==', orderId)),
+  )
+  if (bills.docs.some((d) => d.get('paid') !== true)) {
+    throw new Error('UNPAID_BILLS')
+  }
+}
+
+async function freeTable(id: string, openOrderId?: string | null) {
   if (!openOrderId) {
     return updateDoc(doc(db, 'tables', id), { status: 'free', reservation: null })
   }
+  await assertNoUnpaidBills(openOrderId)
   return runTransaction(db, async (tx) => {
     tx.update(doc(db, 'orders', openOrderId), { status: 'closed', updatedAt: serverTimestamp() })
     tx.update(doc(db, 'tables', id), { status: 'free', reservation: null })
@@ -82,7 +97,7 @@ function freeTable(id: string, openOrderId?: string | null) {
 
 async function clearEmulatorData() {
   const batch = adminDb().batch()
-  for (const col of ['tables', 'orders']) {
+  for (const col of ['tables', 'orders', 'bills']) {
     const snap = await adminDb().collection(col).get()
     snap.docs.forEach((d) => batch.delete(d.ref))
   }
@@ -157,6 +172,40 @@ describe('freeTable', () => {
     expect(tableSnap.data()?.status).toBe('free')
     expect(tableSnap.data()?.reservation).toBeNull()
     expect(orderSnap.data()?.status).toBe('closed')
+  })
+
+  // The manual override must not discard revenue: settleBill is what frees a
+  // table in the normal flow, once the last bill is settled.
+  it('refuses to free the table while a bill of the order is unpaid', async () => {
+    await seedOccupiedTable()
+    await seedOpenOrder()
+    await adminDb().collection('bills').doc('bill-1').set({
+      tableId: TABLE_ID, orderId: ORDER_ID, itemIds: ['i1'],
+      totalHuf: 800, tipHuf: 0, paid: false, paidAt: null,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    })
+
+    await expect(freeTable(TABLE_ID, ORDER_ID)).rejects.toThrow('UNPAID_BILLS')
+
+    const tableSnap = await getDoc(doc(db, 'tables', TABLE_ID))
+    expect(tableSnap.data()?.status).toBe('occupied')
+    const orderSnap = await getDoc(doc(db, 'orders', ORDER_ID))
+    expect(orderSnap.data()?.status).toBe('open')
+  })
+
+  it('frees the table once every bill of the order is paid', async () => {
+    await seedOccupiedTable()
+    await seedOpenOrder()
+    await adminDb().collection('bills').doc('bill-1').set({
+      tableId: TABLE_ID, orderId: ORDER_ID, itemIds: ['i1'],
+      totalHuf: 800, tipHuf: 0, paid: true, paidAt: null,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    })
+
+    await freeTable(TABLE_ID, ORDER_ID)
+
+    const tableSnap = await getDoc(doc(db, 'tables', TABLE_ID))
+    expect(tableSnap.data()?.status).toBe('free')
   })
 
   it('clears stale reservation metadata when freeing', async () => {

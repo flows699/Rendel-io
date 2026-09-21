@@ -61,9 +61,11 @@ service cloud.firestore {
     // /orders + /orders/{id}/items
     match /orders/{orderId} {
       allow read:   if isSignedIn();
-      // Admin has full operational override — can open orders just like a waiter.
-      allow create: if isOneOf(['waiter', 'admin']) &&
-                       request.resource.data.waiterId == request.auth.uid;
+      // Only the openOrder Cloud Function (Admin SDK, bypasses rules) creates
+      // orders. Deciding whether the table already has an open one is a query,
+      // and a query cannot run inside a client transaction — so the client's
+      // check-then-act could open two orders on one table. See DECISIONS.md.
+      allow create: if false;
       // Only the lifecycle fields may move. The bartender never writes an order
       // header (the bar only touches item statuses), and nothing may rewrite
       // waiterId/tableId after creation.
@@ -164,20 +166,35 @@ service cloud.firestore {
       allow write: if isRole('admin');
     }
 
-    // /bills — waiter creates and updates payment status.
-    // A paid bill is final: no further update, delete, or release (see markBillPaid /
-    // releaseBill in src/features/billing/api.ts). resource.data is the pre-write
-    // state, so the false → true `paid` transition made by markBillPaid still passes.
+    // /bills — waiter creates and splits; settlement is server-side.
+    // A bill's own fields are never edited from the client: settleBill (Admin
+    // SDK) marks it paid, because deciding whether every *other* bill of the
+    // order is paid needs a query inside the transaction. releaseBill still
+    // deletes an unpaid bill outright when a split was wrong.
     match /bills/{id} {
       allow read:   if isSignedIn();
-      allow create: if isOneOf(['waiter', 'admin']) && request.resource.data.paid == false;
-      // itemIds/totalHuf are write-once: releaseBill deletes the whole bill instead
-      // of editing it, so a legitimate update only ever touches paid/paidAt/tipHuf.
-      allow update: if isOneOf(['waiter', 'admin']) &&
-                       resource.data.paid == false &&
-                       request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['paid', 'paidAt', 'tipHuf',
-                                   'paymentCurrency', 'paidAmountMinor', 'eurRateHuf']);
+      // Exactly these keys, with values pinned. The one thing rules cannot
+      // check is whether totalHuf matches the items the bill references —
+      // that comparison needs reads, so settleBill does it and refuses to
+      // settle a bill whose stored total disagrees with its documents.
+      allow create: if isOneOf(['waiter', 'admin']) &&
+                       request.resource.data.keys().hasOnly(
+                         ['tableId', 'orderId', 'itemIds', 'totalHuf',
+                          'tipHuf', 'paid', 'paidAt', 'createdAt']) &&
+                       request.resource.data.keys().hasAll(
+                         ['tableId', 'orderId', 'itemIds', 'totalHuf',
+                          'tipHuf', 'paid', 'paidAt', 'createdAt']) &&
+                       request.resource.data.paid == false &&
+                       request.resource.data.paidAt == null &&
+                       request.resource.data.totalHuf is int &&
+                       request.resource.data.totalHuf >= 0 &&
+                       request.resource.data.tipHuf == 0 &&
+                       request.resource.data.itemIds is list &&
+                       request.resource.data.itemIds.size() > 0 &&
+                       // The only place the "timestamps come from the server"
+                       // rule is actually enforced rather than trusted.
+                       request.resource.data.createdAt == request.time;
+      allow update: if false;  // only via settleBill
       allow delete: if isOneOf(['waiter', 'admin']) && resource.data.paid == false;
     }
   }

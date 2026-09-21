@@ -10,11 +10,11 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useSettings } from '@/features/settings'
-import { isValidEurRate, payableMinor } from '@/lib/currency'
+import { isValidEurRate, payableMinor } from '@shared/lib/currency'
 import { formatEur, formatHuf } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Bill, OrderItem, PaymentCurrency } from '@shared/types/firestore'
-import { createBill, markBillPaid, releaseBill, type BillLineSelection } from '../api'
+import { createBill, releaseBill, settleBill, type BillLineSelection } from '../api'
 import { useBills } from '../hooks/useBills'
 import {
   calcSelectionTotal,
@@ -93,13 +93,11 @@ function BillCard({
   bill,
   items,
   index,
-  orderId,
   eurRateHuf,
 }: {
   bill: Bill
   items: OrderItem[]
   index: number
-  orderId: string
   /** Current venue rate, null when the admin has not set a usable one. */
   eurRateHuf: number | null
 }) {
@@ -140,14 +138,21 @@ function BillCard({
   async function handlePay() {
     setPaying(true)
     try {
-      await markBillPaid(bill.id, bill.tableId, orderId, tipHuf, {
+      await settleBill(bill.id, tipHuf, {
         currency: payCurrency,
         paidAmountMinor: payAmountMinor,
         eurRateHuf: payCurrency === 'EUR' ? eurRateHuf : null,
       })
       toast.success(`${index}. számla kifizetve`)
-    } catch {
-      toast.error('Hiba a fizetés rögzítésekor')
+    } catch (err) {
+      // settleBill recomputes the total from the item documents and refuses a
+      // bill that disagrees — worth naming, it means the bill is stale or was
+      // tampered with, not that the payment failed to go through.
+      if ((err as { message?: string }).message?.includes('BILL_TOTAL_MISMATCH')) {
+        toast.error('A számla összege nem egyezik a tételeivel. Oldd fel és állítsd ki újra.')
+      } else {
+        toast.error('Hiba a fizetés rögzítésekor')
+      }
     } finally {
       setPaying(false)
     }
@@ -156,7 +161,7 @@ function BillCard({
   async function handleRelease() {
     setReleasing(true)
     try {
-      await releaseBill(bill.id, orderId)
+      await releaseBill(bill.id)
       toast.success('Számla feloldva')
     } catch {
       toast.error('Hiba a számla feloldásakor')
@@ -487,7 +492,6 @@ export function BillingDialog({
                     bill={bill}
                     index={i + 1}
                     items={servedItems.filter((item) => bill.itemIds.includes(item.id))}
-                    orderId={orderId}
                     eurRateHuf={eurRateHuf}
                   />
                 ))}

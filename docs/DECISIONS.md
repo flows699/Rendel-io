@@ -286,6 +286,9 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ## 2026-02-15 — Bill splitting via client-side runTransaction, not a Cloud Function
 
+> **Partially revised on 2026-09-21** — splitting stays here, settlement does not.
+> See "Bill settlement moves to a `settleBill` Cloud Function" below.
+
 **Context**: A table's served items may be split across multiple bills (e.g., guests paying separately). This requires reassigning `OrderItem.billId` values and creating `Bill` documents transactionally.
 
 **Decision**: bill splitting is handled client-side with `runTransaction`. No Cloud Function is needed because there is no privileged computation: assigning items to bills doesn't change inventory, prices, or auth state. Security rules allow waiters to update `billId` on served items and to create Bill documents.
@@ -335,6 +338,169 @@ Append-only log of significant architecture and design decisions. Each entry hel
 - *Separate seed-prod.ts*: rejected, duplicate maintenance burden; environment variable presence controls the target.
 
 **Consequences**: `npm run seed:prod` must never be run with emulator env vars set. The script is safe to re-run (idempotent for users, last-write-wins for other collections).
+
+---
+
+## 2026-09-21 — Bill settlement moves to a `settleBill` Cloud Function
+
+**Context**: this revises the 2026-02-15 decision below, and the revision is the
+point. That decision kept bill splitting client-side on the grounds that there
+is "no privileged computation". For *splitting* that still holds. For
+*settlement* it turned out not to: `markBillPaid` had to decide whether every
+other bill of the order was paid, in order to close the order and free the
+table. That is a query, and the client Firestore SDK cannot run a query inside a
+transaction — so the sibling bill ids were collected **before** the transaction.
+A bill created in between was simply absent from the list, `allPaid` came out
+`true`, and the table was freed with an unpaid bill on it.
+
+**Decision**: settlement moves into a `settleBill` callable. The Admin SDK reads
+the sibling-bill query inside the transaction, which turns that race into a
+retry. While there, the function also recomputes `totalHuf` from the item
+documents the bill references and refuses to settle a bill whose stored total
+disagrees (`BILL_TOTAL_MISMATCH`), validates the payment amount against the
+venue's EUR rate, and refuses to free a table that still has an unbilled served
+item. `orderId` and `tableId` are read from the bill document, never taken from
+the caller. `firestore.rules` consequently denies **all** client updates to
+`/bills`.
+
+Splitting (`createBill`) and releasing (`releaseBill`) stay client-side: they
+touch only documents the waiter may legitimately write, and neither decision
+depends on a query.
+
+**Alternatives considered**:
+- *Keep it client-side and accept the race*: rejected — it strands revenue, and
+  it is the failure a reviewer would find first.
+- *Denormalize an unpaid-bill counter on the order*: rejected, it needs the same
+  transactional guarantee and adds a field that can drift.
+
+**Consequences**: one Cloud Function round-trip when taking a payment (not on
+the hot path — it happens once per bill). The bill's total is no longer a client
+claim: the client may propose it, but the server will not settle one that
+disagrees with the items. The "money is integer HUF" rule is now enforced on the
+server too, not only in the UI.
+
+---
+
+## 2026-09-21 — Order opening moves to an `openOrder` Cloud Function
+
+**Context**: `openOrderForTable` was a check-then-act — `getDocs` for an open
+order, then `addDoc` if there was none, with no transaction between them. Two
+waiters tapping the same table at the same moment each saw "no open order" and
+created one. `useActiveOrder` takes `limit(1)` and would then pick between the
+two arbitrarily, so half the table's items could land on an order nobody is
+looking at.
+
+**Decision**: the same reasoning as `settleBill` — the existence query has to run
+inside the transaction that creates the order, and only the Admin SDK can do
+that. `openOrder` takes a `tableId`, stamps `waiterId` from the caller's token,
+and returns the existing order when there is one. `/orders` create is now denied
+to every client role.
+
+**Alternatives considered**:
+- *A deterministic document id derived from the table*: rejected — a table has
+  many orders over time, so the id would have to encode a session, which is the
+  same problem one level down.
+- *An `activeOrderId` pointer on the Table document*: workable client-side, but
+  it adds a field two roles must be allowed to write and a migration for
+  existing tables — more surface than the race is worth.
+
+**Consequences**: opening a table costs a function call. In exchange, one table
+can never hold two open orders, and the waiter id can no longer be supplied by
+the caller.
+
+---
+
+## 2026-09-21 — A product without a recipe is not stock-tracked
+
+**Context**: `completeOrderItem` read the recipe with `if (recipeSnap.exists)`
+and, when there was none, marked the item ready having deducted nothing —
+silently. That is both a legitimate case (bottled beer, soft drinks and coffee
+have no ingredient breakdown; the seed has recipes for 10 of 20 products) and
+the quietest possible way for a genuinely missing recipe to go unnoticed.
+
+**Decision**: a missing recipe stays legitimate and deducts nothing, but is now
+logged (`firebase-functions/logger`) with the product and item id. A recipe that
+*exists* and references an ingredient document that does not is a hard
+`failed-precondition` — it used to be skipped silently per ingredient, which is
+how a stock model drifts without anyone noticing.
+
+**Alternatives considered**:
+- *Require a recipe for every product*: rejected, it would force fake
+  single-ingredient recipes for bottled drinks.
+- *An explicit `Product.stockTracked` flag*: the most self-documenting model, and
+  worth revisiting — deferred because it touches the schema, the admin UI, the
+  rules and the seed for an invariant the log already makes visible.
+
+**Consequences**: "why is the stock unchanged?" is answerable from the function
+logs. A broken recipe fails loudly instead of serving the drink for free.
+
+---
+
+## 2026-09-21 — `shared/` is compiled into `functions/`
+
+**Context**: the root `CLAUDE.md` claimed schemas were shared with the Cloud
+Functions, and they were not: `functions/tsconfig.json` had `rootDir: "src"` with
+no way to reach `shared/`, so the `Role` enum was hand-copied into two files and
+the role strings were literals in five more. Parsing documents with the `shared/`
+Zod schemas — the fix for the `as` casts in `completeOrderItem` — was impossible
+until this changed.
+
+**Decision**: `rootDir` moves up to `".."` and `../shared` joins the include, so
+the emit is `lib/functions/src/**` next to `lib/shared/**` (hence `main:
+lib/functions/src/index.js`). A single file, `functions/src/shared.ts`, re-exports
+`../../shared`; every other file imports from it. `src/lib/currency.ts` moved to
+`shared/lib/currency.ts` for the same reason — the server has to recompute the
+payable amount, and it must use the same function the client showed the guest.
+
+**Alternatives considered**:
+- *An `@shared/*` path alias in `functions/tsconfig.json`*: rejected — `tsc` does
+  not rewrite the emitted CommonJS `require()` paths, so it type-checks and then
+  fails at runtime. This is the trap worth knowing about.
+- *An npm workspace package for `shared/`*: cleaner in a larger repo, but adds a
+  publish/link step to every deploy for two directories.
+
+**Consequences**: one relative path exists in the codebase (`src/shared.ts`), and
+it is the only thing to fix if the output layout moves. The functions bundle
+carries the compiled `shared/` code, so a deploy must run the build first (it
+does — `firebase.json` has the predeploy hook).
+
+---
+
+## 2026-09-21 — User mutations: take authority first, grant it last
+
+**Context**: all five user callables wrote three systems — the Auth profile, the
+role claim, and the `/users` document — with `Promise.all` and no compensation. A
+partial failure in `createUser` left an Auth account that could sign in with no
+role and no presence in the admin list, so nobody could even delete it. In
+`updateUser` it left the claim and the document disagreeing about someone's
+role: `firestore.rules` reads the claim, the UI reads the document.
+
+**Decision**: the writes are sequenced so that a partial failure always leaves
+the user with *less* access than intended, never more. `deleteUser` and
+`deactivateUser` remove the Auth account or disable it first; `reactivateUser`
+enables the account last; `updateUser` writes the claim before the document and
+restores the previous claim if the document write fails; `createUser` deletes the
+account it could not finish setting up. The `/users` writes use `set(…, {merge:
+true})` so a missing document is repaired rather than failing with an opaque
+`internal`.
+
+Two guards were added at the same time (`functions/src/users/guards.ts`): an
+admin cannot change their own role (they could previously demote themselves to
+waiter), and no operation may remove the venue's **last active admin** — there is
+no client path to grant the role back, so that would lock the place out of user
+management permanently.
+
+**Alternatives considered**:
+- *A single distributed transaction across Auth and Firestore*: not available;
+  Auth is not transactional with Firestore. Compensation is the only option.
+- *A reconciliation job that fixes claim/document drift later*: rejected, more
+  machinery than ordering the writes correctly.
+
+**Consequences**: user mutations are a few milliseconds slower (sequential rather
+than parallel) and can leave a cosmetic orphan — a `/users` row for a deleted
+account — which is visible and fixable, unlike the invisible orphan they left
+before. The last-admin guard costs one query on the operations that take the
+admin role away.
 
 ---
 

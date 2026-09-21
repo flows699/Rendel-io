@@ -1,4 +1,4 @@
-import type { PaymentCurrency } from '@shared/types/firestore'
+import type { PaymentCurrency } from '../types/firestore'
 
 /**
  * HUF is the canonical currency: every price, bill total and tip is an integer

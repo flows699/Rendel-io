@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { formatEur, formatHuf } from '@/lib/format'
-import { hufToEurCents } from '@/lib/currency'
+import { hufToEurCents } from '@shared/lib/currency'
 import { saveEurRate } from '../api'
 import { useSettings } from '../hooks/useSettings'
 

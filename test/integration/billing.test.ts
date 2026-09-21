@@ -109,8 +109,10 @@ async function createBillTx(
       totalHuf += data['priceHufSnapshot'] * partial.take
     }
 
+    // No `id` field: the real createBill writes through billConverter, whose
+    // toFirestore strips it — and firestore.rules now pins the bill's keys
+    // exactly, so an extra one is rejected.
     tx.set(billRef, {
-      id: billRef.id,
       tableId,
       orderId: ORDER_ID,
       itemIds,
@@ -128,7 +130,6 @@ async function createBillTx(
       const original = snaps.get(partial.itemId)!.data()!
       tx.update(doc(itemsCol, partial.itemId), { quantity: partial.remain })
       tx.set(newRef!, {
-        id: newRef!.id,
         productId: original['productId'],
         productNameSnapshot: original['productNameSnapshot'],
         priceHufSnapshot: original['priceHufSnapshot'],

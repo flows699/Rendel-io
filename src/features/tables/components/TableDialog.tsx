@@ -31,7 +31,7 @@ import {
 import { db } from '@/lib/firebase/init'
 import { TableStatusSchema } from '@shared/types/firestore'
 import type { Table } from '@shared/types/firestore'
-import { deleteTable, saveTable, saveTableFreeingOrder } from '../api'
+import { createTable, deleteTable, updateTable, updateTableFreeingOrder } from '../api'
 import { useTables } from '../hooks/useTables'
 import { isTableNumberTaken, nextTableNumber } from '../utils'
 import { CANVAS_H, CANVAS_W } from './FloorPlan'
@@ -103,26 +103,32 @@ export function TableDialog({ table, onClose }: Props) {
       return
     }
 
-    const id = table?.id ?? doc(collection(db, 'tables')).id
-    const tableData = {
-      id,
+    const draft = {
+      ...values,
       // Keep reservation data only when staying reserved; clear it otherwise
       // so a manually freed table doesn't carry stale reservation metadata.
       reservation: values.status === 'reserved' ? (table?.reservation ?? null) : null,
-      // keep existing geometry or centre new table on canvas
-      x: table?.x ?? Math.round((CANVAS_W - DEFAULT_SIZE) / 2),
-      y: table?.y ?? Math.round((CANVAS_H - DEFAULT_SIZE) / 2),
-      width: table?.width ?? DEFAULT_SIZE,
-      height: table?.height ?? DEFAULT_SIZE,
-      ...values,
     }
+
     // When freeing a table that has an open order, close the order atomically
-    // so it doesn't become orphaned. Otherwise a plain save is enough.
+    // so it doesn't become orphaned. Otherwise a plain save is enough. Only
+    // the edited fields are written: the floor-plan geometry belongs to the
+    // drag handler, and this dialog's copy of it may already be stale.
     try {
-      if (values.status === 'free' && openOrder) {
-        await saveTableFreeingOrder(tableData, openOrder.id)
+      if (table) {
+        if (values.status === 'free' && openOrder) {
+          await updateTableFreeingOrder(table.id, draft, openOrder.id)
+        } else {
+          await updateTable(table.id, draft)
+        }
       } else {
-        await saveTable(tableData)
+        await createTable(doc(collection(db, 'tables')).id, draft, {
+          // Centre a new table on the canvas; from here on the floor plan owns it.
+          x: Math.round((CANVAS_W - DEFAULT_SIZE) / 2),
+          y: Math.round((CANVAS_H - DEFAULT_SIZE) / 2),
+          width: DEFAULT_SIZE,
+          height: DEFAULT_SIZE,
+        })
       }
       onClose()
     } catch {

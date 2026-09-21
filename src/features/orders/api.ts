@@ -1,53 +1,31 @@
 import {
-  addDoc,
   collection,
   doc,
-  getDocs,
-  limit,
-  query,
   runTransaction,
   serverTimestamp,
   updateDoc,
-  where,
 } from 'firebase/firestore'
-import { orderConverter, orderItemConverter, tableConverter } from '@/lib/firebase/converters'
-import { db } from '@/lib/firebase/init'
+import { httpsCallable } from 'firebase/functions'
+import { orderItemConverter, tableConverter } from '@/lib/firebase/converters'
+import { db, functions } from '@/lib/firebase/init'
 import type { Product } from '@shared/types/firestore'
+
+const openOrderFn = httpsCallable<{ tableId: string }, { orderId: string }>(
+  functions,
+  'openOrder',
+)
 
 /**
  * Returns the table's open order, creating one if there is none.
  *
- * Deliberately does NOT touch `Table.status`: a waiter who opens a table and
- * walks away without ordering must leave it free. The table is seated by
- * `addOrderItem` when the first item lands. Reusing an existing open order also
- * keeps a table from ever holding two of them — `useActiveOrder` takes limit(1)
- * and would pick between them arbitrarily.
+ * Server-side: the "does this table already have an open order?" query has to
+ * run inside the transaction that creates one, and the client SDK cannot run
+ * a query inside a transaction. The old getDocs-then-addDoc pair let two
+ * waiters tapping the same table at the same moment create two open orders.
  */
-export async function openOrderForTable(
-  tableId: string,
-  waiterId: string,
-): Promise<string> {
-  const ordersCol = collection(db, 'orders').withConverter(orderConverter)
-  const existing = await getDocs(
-    query(
-      ordersCol,
-      where('tableId', '==', tableId),
-      where('status', '==', 'open'),
-      limit(1),
-    ),
-  )
-  const openId = existing.docs[0]?.id
-  if (openId) return openId
-
-  const snap = await addDoc(ordersCol, {
-    id: '',
-    tableId,
-    waiterId,
-    status: 'open',
-    createdAt: serverTimestamp() as never,
-    updatedAt: serverTimestamp() as never,
-  })
-  return snap.id
+export async function openOrderForTable(tableId: string): Promise<string> {
+  const result = await openOrderFn({ tableId })
+  return result.data.orderId
 }
 
 /**

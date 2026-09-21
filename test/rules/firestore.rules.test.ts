@@ -10,7 +10,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { deleteField } from 'firebase/firestore'
+import { deleteField, serverTimestamp } from 'firebase/firestore'
 import { afterAll, afterEach, beforeAll, describe, it } from 'vitest'
 
 const PROJECT_ID = 'demo-rendel-io'
@@ -264,9 +264,13 @@ describe('/orders', () => {
     await assertSucceeds(ctx('bartender').firestore().doc('orders/o1').get())
   })
 
-  it('waiter can create order with own uid', async () => {
+  // Order creation moved into the openOrder Cloud Function: the "does this
+  // table already have an open order?" query has to run inside the same
+  // transaction, which the client SDK cannot do. Nobody creates one directly
+  // any more — not even with their own uid.
+  it('nobody can create an order directly, not even with their own uid', async () => {
     const waiterCtx = testEnv.authenticatedContext('user-waiter', { role: 'waiter' })
-    await assertSucceeds(
+    await assertFails(
       waiterCtx.firestore().doc('orders/o1').set({
         tableId: 't1',
         waiterId: 'user-waiter',
@@ -275,13 +279,10 @@ describe('/orders', () => {
         updatedAt: null,
       }),
     )
-  })
-
-  it('waiter cannot create order with someone else uid', async () => {
     await assertFails(
-      ctx('waiter').firestore().doc('orders/o1').set({
+      ctx('admin').firestore().doc('orders/o2').set({
         tableId: 't1',
-        waiterId: 'other-uid',
+        waiterId: 'user-admin',
         status: 'open',
         createdAt: null,
         updatedAt: null,
@@ -733,6 +734,21 @@ describe('/settings', () => {
 })
 
 describe('/bills', () => {
+  /** The exact shape createBill writes — the rules now pin it key by key. */
+  function newBill(overrides: Record<string, unknown> = {}) {
+    return {
+      tableId: 't1',
+      orderId: 'o1',
+      itemIds: ['i1'],
+      totalHuf: 1000,
+      tipHuf: 0,
+      paid: false,
+      paidAt: null,
+      createdAt: serverTimestamp(),
+      ...overrides,
+    }
+  }
+
   it('all signed-in can read bills', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false })
@@ -742,18 +758,46 @@ describe('/bills', () => {
   })
 
   it('waiter and admin can create bills', async () => {
-    await assertSucceeds(
-      ctx('waiter').firestore().doc('bills/b1').set({ orderId: 'o1', paid: false, totalHuf: 0, tableId: 't1', itemIds: [], createdAt: null }),
-    )
-    await assertSucceeds(
-      ctx('admin').firestore().doc('bills/b2').set({ orderId: 'o1', paid: false, totalHuf: 0, tableId: 't1', itemIds: [], createdAt: null }),
-    )
+    await assertSucceeds(ctx('waiter').firestore().doc('bills/b1').set(newBill()))
+    await assertSucceeds(ctx('admin').firestore().doc('bills/b2').set(newBill()))
   })
 
   it('bartender cannot create bills', async () => {
+    await assertFails(ctx('bartender').firestore().doc('bills/b3').set(newBill()))
+  })
+
+  it('a bill cannot be created already paid', async () => {
     await assertFails(
-      ctx('bartender').firestore().doc('bills/b3').set({ orderId: 'o1', paid: false }),
+      ctx('waiter').firestore().doc('bills/b1').set(newBill({ paid: true })),
     )
+  })
+
+  it('totalHuf must be a non-negative integer', async () => {
+    await assertFails(ctx('waiter').firestore().doc('bills/b1').set(newBill({ totalHuf: -500 })))
+    await assertFails(ctx('waiter').firestore().doc('bills/b2').set(newBill({ totalHuf: 1000.5 })))
+    await assertFails(ctx('waiter').firestore().doc('bills/b3').set(newBill({ totalHuf: '1000' })))
+  })
+
+  it('a bill cannot be created with a tip already on it', async () => {
+    await assertFails(ctx('waiter').firestore().doc('bills/b1').set(newBill({ tipHuf: 500 })))
+  })
+
+  it('a bill cannot be created with payment fields', async () => {
+    await assertFails(
+      ctx('waiter').firestore().doc('bills/b1').set(
+        newBill({ paymentCurrency: 'EUR', paidAmountMinor: 250, eurRateHuf: 400 }),
+      ),
+    )
+  })
+
+  // The "timestamps come from the server" rule, actually enforced rather than
+  // trusted: request.time is the server's clock at evaluation, so only a
+  // serverTimestamp() sentinel can equal it.
+  it('createdAt must be the server timestamp, not a client-chosen one', async () => {
+    await assertFails(
+      ctx('waiter').firestore().doc('bills/b1').set(newBill({ createdAt: new Date(2020, 0, 1) })),
+    )
+    await assertFails(ctx('waiter').firestore().doc('bills/b2').set(newBill({ createdAt: null })))
   })
 
   it('waiter and admin can delete an unpaid bill (releasing a bad split)', async () => {
@@ -773,40 +817,31 @@ describe('/bills', () => {
     await assertFails(ctx('waiter').firestore().doc('bills/b1').delete())
   })
 
-  it('waiter can mark an unpaid bill as paid', async () => {
+  // Settlement moved into the settleBill Cloud Function, because deciding
+  // whether every *other* bill of the order is paid needs a query inside the
+  // transaction. No client role may touch a bill's fields any more — which is
+  // what makes "a paid bill cannot be forged from the client" literally true.
+  it('no role can mark a bill paid from the client', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false, totalHuf: 1000 })
     })
-    await assertSucceeds(
-      ctx('waiter').firestore().doc('bills/b1').update({ paid: true, tipHuf: 100 }),
-    )
+    for (const role of ['waiter', 'admin', 'bartender'] as const) {
+      await assertFails(
+        ctx(role).firestore().doc('bills/b1').update({ paid: true, tipHuf: 100 }),
+      )
+    }
   })
 
-  it('waiter can record a euro payment together with settling the bill', async () => {
-    await testEnv.withSecurityRulesDisabled(async (env) => {
-      await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false, totalHuf: 1000 })
-    })
-    await assertSucceeds(
-      ctx('waiter').firestore().doc('bills/b1').update({
-        paid: true,
-        tipHuf: 0,
-        paymentCurrency: 'EUR',
-        paidAmountMinor: 250,
-        eurRateHuf: 400,
-      }),
-    )
-  })
-
-  it('waiter cannot rewrite totalHuf while settling the bill', async () => {
+  it('no role can record a payment from the client', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false, totalHuf: 1000 })
     })
     await assertFails(
       ctx('waiter').firestore().doc('bills/b1').update({
         paid: true,
-        totalHuf: 1,
+        tipHuf: 0,
         paymentCurrency: 'EUR',
-        paidAmountMinor: 1,
+        paidAmountMinor: 250,
         eurRateHuf: 400,
       }),
     )

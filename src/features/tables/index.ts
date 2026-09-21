@@ -5,10 +5,13 @@ export { TableShape } from './components/TableShape'
 export { TableDialog } from './components/TableDialog'
 export { ReservationDialog } from './components/ReservationDialog'
 export {
-  saveTable,
+  createTable,
+  updateTable,
+  updateTableFreeingOrder,
   updateTableLayout,
   reserveTable,
   clearReservation,
   freeTable,
   deleteTable,
 } from './api'
+export type { TableDraft, TableGeometry } from './api'

@@ -2,14 +2,12 @@ import {
   collection,
   deleteField,
   doc,
-  getDocs,
-  query,
   runTransaction,
   serverTimestamp,
-  where,
 } from 'firebase/firestore'
+import { httpsCallable } from 'firebase/functions'
 import { billConverter, orderItemConverter } from '@/lib/firebase/converters'
-import { db } from '@/lib/firebase/init'
+import { db, functions } from '@/lib/firebase/init'
 import type { Bill, PaymentCurrency } from '@shared/types/firestore'
 import { planAllocation, type UnassignedGroup } from './utils'
 
@@ -132,7 +130,7 @@ export async function createBill(
 }
 
 /** Unassigns a still-unpaid bill's items and deletes it (fixing a bad split). */
-export async function releaseBill(billId: string, orderId: string): Promise<void> {
+export async function releaseBill(billId: string): Promise<void> {
   await runTransaction(db, async (tx) => {
     const billRef = doc(db, 'bills', billId).withConverter(billConverter)
     const billSnap = await tx.get(billRef)
@@ -140,8 +138,11 @@ export async function releaseBill(billId: string, orderId: string): Promise<void
     if (!bill) throw new Error('Bill not found')
     if (bill.paid) throw new Error('Cannot release a paid bill')
 
+    // The order comes from the bill, not from the caller: taking it as a
+    // parameter meant a wrong (or forged) id would detach items from a
+    // different order's documents than the ones this bill references.
     for (const itemId of bill.itemIds) {
-      tx.update(doc(db, 'orders', orderId, 'items', itemId), { billId: deleteField() })
+      tx.update(doc(db, 'orders', bill.orderId, 'items', itemId), { billId: deleteField() })
     }
     tx.delete(billRef)
   })
@@ -155,50 +156,31 @@ export interface BillPayment {
   eurRateHuf: number | null
 }
 
-export async function markBillPaid(
+interface SettleBillInput extends BillPayment {
+  billId: string
+  tipHuf: number
+}
+
+const settleBillFn = httpsCallable<SettleBillInput, { success: boolean }>(
+  functions,
+  'settleBill',
+)
+
+/**
+ * Settles a bill: marks it paid and, when it was the last one, closes the
+ * order and frees the table.
+ *
+ * Server-side, unlike the split above. Deciding whether *every other* bill is
+ * paid needs a query inside the transaction, and the client SDK cannot run
+ * one — the previous version collected the sibling ids beforehand, so a bill
+ * created in between was missing from the check and the table was freed with
+ * an unpaid bill on it. tableId, orderId and the total are read from the bill
+ * document by the function; passing them would only invite disagreement.
+ */
+export async function settleBill(
   billId: string,
-  tableId: string,
-  orderId: string,
   tipHuf: number,
   payment: BillPayment,
 ): Promise<void> {
-  // The sibling bill ids are collected outside the transaction because the
-  // client SDK cannot run a query inside one. Their *state* is read inside it,
-  // so two waiters paying the last two bills at the same time force a retry
-  // instead of both observing "not all paid" and stranding the table as occupied.
-  const snap = await getDocs(
-    query(
-      collection(db, 'bills').withConverter(billConverter),
-      where('orderId', '==', orderId),
-    ),
-  )
-  const otherBillIds = snap.docs.map((d) => d.id).filter((id) => id !== billId)
-
-  await runTransaction(db, async (tx) => {
-    // All reads before writes (Firestore transaction rule).
-    const otherSnaps = await Promise.all(
-      otherBillIds.map((id) => tx.get(doc(db, 'bills', id).withConverter(billConverter))),
-    )
-    // The bill being settled right now counts as paid.
-    const allPaid = otherSnaps.every((s) => s.data()?.paid === true)
-
-    // The payment record is written in the same update as `paid`, so a settled
-    // bill can never exist without the currency and rate it was settled at.
-    tx.update(doc(db, 'bills', billId), {
-      paid: true,
-      paidAt: serverTimestamp(),
-      tipHuf,
-      paymentCurrency: payment.currency,
-      paidAmountMinor: payment.paidAmountMinor,
-      eurRateHuf: payment.eurRateHuf,
-    })
-
-    if (allPaid) {
-      tx.update(doc(db, 'orders', orderId), {
-        status: 'closed',
-        updatedAt: serverTimestamp(),
-      })
-      tx.update(doc(db, 'tables', tableId), { status: 'free' })
-    }
-  })
+  await settleBillFn({ billId, tipHuf, ...payment })
 }

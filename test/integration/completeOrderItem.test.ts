@@ -197,6 +197,73 @@ describe('completeOrderItem', () => {
     expect(rumSnap.data()?.currentAmount).toBe(200)
   })
 
+  // The recipe references an ingredient that does not exist. This used to be
+  // skipped silently (`if (!snap.exists) return`) — the drink was served and
+  // the stock model quietly drifted, with nothing anywhere to notice it.
+  it('recipe pointing at a missing ingredient — refuses instead of skipping it', async () => {
+    await seedHappyPath()
+    await adminFirestore().doc('recipes/mojito').set({
+      id: 'mojito', productId: 'mojito',
+      ingredients: [
+        { ingredientId: 'rum', amount: 40 },
+        { ingredientId: 'nonexistent-mint', amount: 10 },
+      ],
+    })
+    await signInAs('bartender')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/failed-precondition',
+    })
+
+    // Nothing partially deducted: the whole transaction rolled back.
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(200)
+    const itemSnap = await adminFirestore().doc('orders/o1/items/item1').get()
+    expect(itemSnap.data()?.status).toBe('new')
+  })
+
+  // A malformed ingredient doc used to evaluate `undefined < needed` as false,
+  // pass the sufficiency check and land as increment(NaN).
+  it('ingredient without currentAmount — refuses instead of writing NaN', async () => {
+    await seedHappyPath()
+    await adminFirestore().doc('ingredients/rum').set({
+      name: 'White Rum', baseUnit: 'ml', lowStockThreshold: 50, active: true,
+    })
+    await signInAs('bartender')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/internal',
+    })
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBeUndefined()
+    const itemSnap = await adminFirestore().doc('orders/o1/items/item1').get()
+    expect(itemSnap.data()?.status).toBe('new')
+  })
+
+  // A product with no recipe is not stock-tracked (bottled beer, soft drinks):
+  // completing it is legitimate and deducts nothing. See DECISIONS.md.
+  it('product without a recipe — completes without deducting anything', async () => {
+    await adminFirestore().doc('ingredients/rum').set({
+      name: 'White Rum', baseUnit: 'ml', currentAmount: 200, lowStockThreshold: 50, active: true,
+    })
+    await adminFirestore().doc('orders/o1').set({
+      tableId: 't1', waiterId: 'w1', status: 'open', createdAt: null, updatedAt: null,
+    })
+    await adminFirestore().doc('orders/o1/items/item1').set({
+      productId: 'bottled-beer', productNameSnapshot: 'Palackos sör',
+      priceHufSnapshot: 800, quantity: 1, status: 'new', createdAt: null,
+    })
+    await signInAs('bartender')
+
+    await callFn({ orderId: 'o1', itemId: 'item1' })
+
+    const itemSnap = await adminFirestore().doc('orders/o1/items/item1').get()
+    expect(itemSnap.data()?.status).toBe('ready')
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(200)
+  })
+
   it('concurrent calls — stock never goes negative', async () => {
     await adminFirestore().doc('ingredients/rum').set({
       name: 'White Rum', baseUnit: 'ml', currentAmount: 40, lowStockThreshold: 0, active: true,

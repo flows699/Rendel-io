@@ -324,11 +324,51 @@ mostantól végig zöld (127 unit + 67 rules + 24 integrációs).
 
 A részletes terv: `~/.claude/plans/compressed-enchanting-catmull.md`
 
-- [ ] **1.** Szerveroldali korrektség — `settleBill` callable, atomi user-műveletek, Zod parse cast helyett
+- [x] **1.** Szerveroldali korrektség — lásd lent
 - [ ] **2.** `stockMovements` audit trail (a legnagyobb védés-értékű hozzáadás)
-- [ ] **3.** Doksi ↔ kód — `@shared` a `functions/`-ben, RTL telepítése, converter-validáció íráskor
+- [ ] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), RTL telepítése, converter-validáció íráskor
 - [ ] **4.** Robusztusság — 9 hiányzó `onSnapshot` hibakezelő, error boundary, 404, offline
 - [ ] **5.** Kódminőség — hook-konszolidáció, duplikált címke-térképek, latens render-loop
 - [ ] **6.** UX / a11y / reszponzivitás — drawer fókuszkezelés, `DialogDescription`, live region, táblázat-görgetés
 - [ ] **7.** Tesztek — az integrációs tesztek ne replikálják a kódot; 5 teszteletlen függvény
 - [ ] **8.** Riportok — `useAllBills` korlátozása, `paidAt` szerinti csoportosítás, kimutatások
+
+### Fázis 1 — szerveroldali korrektség
+
+Közös gyökér mindenhez: **a kliens Firestore SDK nem tud lekérdezést futtatni
+tranzakción belül, az Admin SDK igen.** Minden több-dokumentumos döntés, ami
+lekérdezésen múlik, szerverre került.
+
+- [x] `@shared` a `functions/`-ben (a 3.1 előrehozva, az 1.2 előfeltétele):
+      `rootDir: ".."`, egyetlen `src/shared.ts` barrel, `RoleSchema` a kézzel
+      másolt enumok helyett. Path alias **nem** jó: a `tsc` nem írja át az
+      emittált `require()`-eket. `src/lib/currency.ts` → `shared/lib/currency.ts`
+- [x] `settleBill` callable — a testvér-számla lekérdezés a tranzakción **belül**;
+      a `totalHuf` újraszámolva a hivatkozott tételekből (`BILL_TOTAL_MISMATCH`);
+      EUR-árfolyam a beállított értékhez kötve; kiszámlázatlan `served` tétel
+      blokkolja az asztal felszabadítását; `orderId`/`tableId` a számla doc-jából
+- [x] `openOrder` callable — a check-then-act helyett tranzakción belüli
+      létezés-lekérdezés; `waiterId` a hívó tokenjéből
+- [x] `completeOrderItem`: `as` cast helyett Zod parse (item / recept / alapanyag);
+      recept nélküli termék = nem készletkövetett, **naplózva**; hiányzó
+      alapanyag-doc mostantól kemény hiba (eddig némán kihagyta)
+- [x] User-callable-ök: „jogosultság elvétele előbb, megadása utoljára" +
+      kompenzáció (`createUser` törli a félkész fiókot, `updateUser` visszaállítja
+      a claim-et); `set(merge)` az `update()` helyett; közös `requireRole`
+- [x] Új őrök: admin nem módosíthatja a saját szerepkörét; az **utolsó aktív
+      admin** nem fokozható le / deaktiválható / törölhető
+- [x] `releaseBill` a számla saját `orderId`-jét használja, nem a hívóét
+- [x] `saveTable` szétbontva `createTable` / `updateTable`-re — a szerkesztés
+      többé nem írja vissza az alaprajzi geometriát és a közben beállt státuszt
+- [x] `freeTable` elutasít, ha az asztal rendeléséhez fizetetlen számla tartozik
+- [x] `firestore.rules`: `/bills` update → `if false` (csak `settleBill`);
+      `/orders` create → `if false` (csak `openOrder`); `/bills` create kulcsra
+      és értékre pinelve, benne `createdAt == request.time`
+- [x] Dokumentáció: 5 bejegyzés a `DECISIONS.md`-be (köztük a 2026-02-15-i döntés
+      felülvizsgálata), `SECURITY.md`, `functions/CLAUDE.md`, gyökér `CLAUDE.md`
+
+**Állapot:** `npm run test:all` zöld — 127 unit + **78** rules (volt 75) +
+**61** integrációs (volt 29). Új suite-ok: `settleBill.test.ts`, `userAdmin.test.ts`.
+
+**Átvitt:** az 1.6 (készlet-visszavezetés) a 2. fázisba — a `stockMovements`
+főkönyv után `reversal` típusú mozgásként adódik, előtte nem.

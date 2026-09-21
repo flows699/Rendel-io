@@ -1,18 +1,16 @@
 import * as admin from 'firebase-admin'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { z } from 'zod'
+import { requireRole } from '../auth'
+import { RoleSchema } from '../shared'
+import { assertNotLastAdmin, assertNotSelf } from './guards'
 
 const DeactivateUserInput = z.object({
   uid: z.string().min(1),
 })
 
 export const deactivateUser = onCall(async (request) => {
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Bejelentkezés szükséges')
-  }
-  if (request.auth.token['role'] !== 'admin') {
-    throw new HttpsError('permission-denied', 'Csak adminisztrátor hívhatja meg')
-  }
+  const caller = requireRole(request, ['admin'])
 
   const parsed = DeactivateUserInput.safeParse(request.data)
   if (!parsed.success) {
@@ -20,14 +18,19 @@ export const deactivateUser = onCall(async (request) => {
   }
   const { uid } = parsed.data
 
-  if (uid === request.auth.uid) {
-    throw new HttpsError('failed-precondition', 'Saját fiókot nem lehet deaktiválni')
+  assertNotSelf(uid, caller.uid, 'deaktiválni')
+
+  const targetRole = RoleSchema.safeParse(
+    (await admin.auth().getUser(uid)).customClaims?.['role'],
+  )
+  if (targetRole.success && targetRole.data === 'admin') {
+    await assertNotLastAdmin(uid)
   }
 
-  await Promise.all([
-    admin.auth().updateUser(uid, { disabled: true }),
-    admin.firestore().collection('users').doc(uid).update({ active: false }),
-  ])
+  // Authority first, same principle as deleteUser: disable the account, then
+  // reflect it in the document the admin UI reads.
+  await admin.auth().updateUser(uid, { disabled: true })
+  await admin.firestore().collection('users').doc(uid).set({ active: false }, { merge: true })
 
   // Disabling blocks new sign-ins but leaves any already-issued ID token
   // usable until it expires. Revoking the refresh token means the client

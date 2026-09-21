@@ -1,7 +1,11 @@
 import * as admin from 'firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
+import * as logger from 'firebase-functions/logger'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { z } from 'zod'
+import { requireRole } from '../auth'
+import { parseDoc } from '../parse'
+import { IngredientSchema, OrderItemSchema, RecipeSchema } from '../shared'
 
 const Input = z.object({
   orderId: z.string().min(1),
@@ -9,20 +13,14 @@ const Input = z.object({
 })
 
 export const completeOrderItem = onCall(async (request) => {
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Bejelentkezés szükséges')
-  }
-  const callerRole = request.auth.token['role']
-  if (callerRole !== 'bartender' && callerRole !== 'admin') {
-    throw new HttpsError('permission-denied', 'Csak bárpultos vagy admin hívhatja meg')
-  }
+  const caller = requireRole(request, ['bartender', 'admin'])
 
   const parsed = Input.safeParse(request.data)
   if (!parsed.success) {
     throw new HttpsError('invalid-argument', parsed.error.message)
   }
   const { orderId, itemId } = parsed.data
-  const completedBy = request.auth.uid
+  const completedBy = caller.uid
 
   const firestore = admin.firestore()
 
@@ -35,11 +33,18 @@ export const completeOrderItem = onCall(async (request) => {
         throw new HttpsError('not-found', 'A tétel nem található')
       }
 
-      const item = itemSnap.data() as {
-        status: string
-        productId: string
-        quantity: number
+      // Defence in depth against a forged quantity, checked on the raw field
+      // and before the parse below. firestore.rules already pins a 'new'
+      // item's quantity to a positive int and OrderItemSchema repeats it —
+      // but this function is what multiplies it by the recipe amount, so the
+      // check that matters most is stated where the damage would happen, and
+      // names the actual problem instead of reporting a malformed document.
+      const rawQuantity = itemSnap.get('quantity') as unknown
+      if (typeof rawQuantity !== 'number' || !Number.isInteger(rawQuantity) || rawQuantity <= 0) {
+        throw new HttpsError('failed-precondition', 'A tétel mennyisége érvénytelen')
       }
+
+      const item = parseDoc(OrderItemSchema, itemSnap, 'a rendelési tétel')
 
       if (item.status !== 'new' && item.status !== 'in_progress') {
         throw new HttpsError(
@@ -48,25 +53,21 @@ export const completeOrderItem = onCall(async (request) => {
         )
       }
 
-      // Defence in depth against a forged quantity. firestore.rules already
-      // pins a 'new' item's quantity to a positive int, but this function is
-      // what multiplies it by the recipe amount: a negative value would flip
-      // every deduction below into an increment, minting stock out of nothing.
-      // The rule and this check must both fail for that to happen.
-      if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
-        throw new HttpsError(
-          'failed-precondition',
-          'A tétel mennyisége érvénytelen',
-        )
-      }
-
       const recipeRef = firestore.doc(`recipes/${item.productId}`)
       const recipeSnap = await tx.get(recipeRef)
 
-      if (recipeSnap.exists) {
-        const recipe = recipeSnap.data() as {
-          ingredients: Array<{ ingredientId: string; amount: number }>
-        }
+      if (!recipeSnap.exists) {
+        // A product without a recipe is not stock-tracked (bottled beer, soft
+        // drinks): completing it is legitimate and deducts nothing. Logged
+        // rather than silent, so a genuinely missing recipe is findable
+        // instead of quietly draining nothing. See DECISIONS.md (2026-09-21).
+        logger.info('completeOrderItem: product has no recipe, no stock deducted', {
+          productId: item.productId,
+          orderId,
+          itemId,
+        })
+      } else {
+        const recipe = parseDoc(RecipeSchema, recipeSnap, 'a receptúra')
 
         const ingredientRefs = recipe.ingredients.map((ri) =>
           firestore.doc(`ingredients/${ri.ingredientId}`),
@@ -76,16 +77,23 @@ export const completeOrderItem = onCall(async (request) => {
         )
 
         const insufficient: string[] = []
-        ingredientSnaps.forEach((snap, idx) => {
-          if (!snap.exists) return
-          const ingredient = snap.data() as {
-            name: string
-            currentAmount: number
+        const deductions = ingredientSnaps.map((snap, idx) => {
+          const recipeIngredient = recipe.ingredients[idx]!
+          if (!snap.exists) {
+            // Used to be skipped silently — the quietest way for the stock
+            // model to drift, since the drink is served either way.
+            throw new HttpsError(
+              'failed-precondition',
+              'A recept ismeretlen alapanyagra hivatkozik',
+              { ingredientId: recipeIngredient.ingredientId },
+            )
           }
-          const needed = recipe.ingredients[idx]!.amount * item.quantity
+          const ingredient = parseDoc(IngredientSchema, snap, 'egy alapanyag')
+          const needed = recipeIngredient.amount * item.quantity
           if (ingredient.currentAmount < needed) {
             insufficient.push(ingredient.name)
           }
+          return { ref: ingredientRefs[idx]!, needed }
         })
 
         if (insufficient.length > 0) {
@@ -94,13 +102,9 @@ export const completeOrderItem = onCall(async (request) => {
           })
         }
 
-        ingredientSnaps.forEach((snap, idx) => {
-          if (!snap.exists) return
-          const needed = recipe.ingredients[idx]!.amount * item.quantity
-          tx.update(ingredientRefs[idx]!, {
-            currentAmount: FieldValue.increment(-needed),
-          })
-        })
+        for (const { ref, needed } of deductions) {
+          tx.update(ref, { currentAmount: FieldValue.increment(-needed) })
+        }
       }
 
       tx.update(itemRef, {
@@ -111,6 +115,7 @@ export const completeOrderItem = onCall(async (request) => {
     })
   } catch (err) {
     if (err instanceof HttpsError) throw err
+    logger.error('completeOrderItem: unexpected failure', { orderId, itemId, err })
     throw new HttpsError('internal', 'Ismeretlen hiba történt')
   }
 

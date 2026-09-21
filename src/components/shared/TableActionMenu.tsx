@@ -60,7 +60,7 @@ function BillView({ table, onClose, tablesBasePath }: Props) {
 
 export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
   const navigate = useNavigate()
-  const { user, role } = useAuth()
+  const { role } = useAuth()
   const [view, setView] = useState<View>('menu')
   const [loading, setLoading] = useState(false)
 
@@ -69,13 +69,13 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
   const { order: activeOrder, loading: orderLoading } = useActiveOrder(table.id)
 
   async function handleOpenOrder() {
-    if (!user) return
     setLoading(true)
     try {
       // Same call for every table status: openOrderForTable reuses the open
       // order when there is one and creates it otherwise, without seating the
-      // table — the first added item does that. See src/features/orders/api.ts.
-      const orderId = await openOrderForTable(table.id, user.uid)
+      // table — the first added item does that. The waiter id comes from the
+      // caller's token inside the function. See src/features/orders/api.ts.
+      const orderId = await openOrderForTable(table.id)
       onClose()
       navigate(`${tablesBasePath}/${table.id}/order/${orderId}`)
     } catch {
@@ -89,11 +89,16 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
     setLoading(true)
     try {
       // freeTable closes the open order atomically when an orderId is given,
-      // preventing an orphaned order. See src/features/tables/api.ts.
+      // preventing an orphaned order, and refuses while a bill is unpaid.
+      // See src/features/tables/api.ts.
       await freeTable(table.id, activeOrder?.id ?? null)
       onClose()
-    } catch {
-      toast.error('Hiba az asztal felszabadításakor')
+    } catch (err) {
+      if ((err as Error).message === 'UNPAID_BILLS') {
+        toast.error('Az asztalon fizetetlen számla van — előbb rendezd a fizetést')
+      } else {
+        toast.error('Hiba az asztal felszabadításakor')
+      }
     } finally {
       setLoading(false)
     }
