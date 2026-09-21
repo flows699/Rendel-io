@@ -138,6 +138,11 @@ export const OrderItemSchema = z.object({
 })
 export type OrderItem = z.infer<typeof OrderItemSchema>
 
+// Currency the guest actually settled in. HUF stays the canonical currency of
+// the system (totalHuf / tipHuf); EUR is a payment attribute, never a price.
+export const PaymentCurrencySchema = z.enum(['HUF', 'EUR'])
+export type PaymentCurrency = z.infer<typeof PaymentCurrencySchema>
+
 export const BillSchema = z.object({
   id: z.string(),
   tableId: z.string(),
@@ -150,5 +155,26 @@ export const BillSchema = z.object({
   paid: z.boolean(),
   paidAt: TimestampSchema.nullable().optional(),
   createdAt: TimestampSchema.nullable(),
+  // ── Payment record, written by markBillPaid. All optional: bills settled
+  // before multi-currency existed are plain HUF and must still parse.
+  paymentCurrency: PaymentCurrencySchema.optional(),
+  // Amount actually handed over, in the minor unit of paymentCurrency:
+  // forint for HUF, cent for EUR — so money stays integer everywhere.
+  paidAmountMinor: z.number().int().nonnegative().optional(),
+  // Rate snapshot at payment time, same principle as priceHufSnapshot:
+  // a later rate change must never rewrite what a closed bill was worth.
+  eurRateHuf: z.number().int().positive().nullable().optional(),
 })
 export type Bill = z.infer<typeof BillSchema>
+
+// /settings/general — venue-wide operational settings the admin edits.
+export const SettingsSchema = z.object({
+  id: z.string(),
+  /** 1 EUR = N Ft, integer (no sub-forint precision exists in cash handling). */
+  eurRateHuf: z.number().int().positive(),
+  updatedAt: TimestampSchema.nullable(),
+})
+export type Settings = z.infer<typeof SettingsSchema>
+
+/** Document id of the single settings doc. */
+export const SETTINGS_DOC_ID = 'general'

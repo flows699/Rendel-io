@@ -622,6 +622,32 @@ describe("collectionGroup('items')", () => {
 
 // ── /bills ────────────────────────────────────────────────────────────────────
 
+describe('/settings', () => {
+  it('every signed-in role can read the EUR rate', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('settings/general').set({ eurRateHuf: 400, updatedAt: null })
+    })
+    for (const role of ['admin', 'bartender', 'waiter'] as const) {
+      await assertSucceeds(ctx(role).firestore().doc('settings/general').get())
+    }
+  })
+
+  it('admin can set the EUR rate', async () => {
+    await assertSucceeds(
+      ctx('admin').firestore().doc('settings/general').set({ eurRateHuf: 410, updatedAt: null }),
+    )
+  })
+
+  it('waiter and bartender cannot set the EUR rate', async () => {
+    await assertFails(
+      ctx('waiter').firestore().doc('settings/general').set({ eurRateHuf: 1, updatedAt: null }),
+    )
+    await assertFails(
+      ctx('bartender').firestore().doc('settings/general').set({ eurRateHuf: 1, updatedAt: null }),
+    )
+  })
+})
+
 describe('/bills', () => {
   it('all signed-in can read bills', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
@@ -669,6 +695,36 @@ describe('/bills', () => {
     })
     await assertSucceeds(
       ctx('waiter').firestore().doc('bills/b1').update({ paid: true, tipHuf: 100 }),
+    )
+  })
+
+  it('waiter can record a euro payment together with settling the bill', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false, totalHuf: 1000 })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('bills/b1').update({
+        paid: true,
+        tipHuf: 0,
+        paymentCurrency: 'EUR',
+        paidAmountMinor: 250,
+        eurRateHuf: 400,
+      }),
+    )
+  })
+
+  it('waiter cannot rewrite totalHuf while settling the bill', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/b1').set({ orderId: 'o1', paid: false, totalHuf: 1000 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('bills/b1').update({
+        paid: true,
+        totalHuf: 1,
+        paymentCurrency: 'EUR',
+        paidAmountMinor: 1,
+        eurRateHuf: 400,
+      }),
     )
   })
 

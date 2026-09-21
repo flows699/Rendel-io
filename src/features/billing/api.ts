@@ -10,7 +10,7 @@ import {
 } from 'firebase/firestore'
 import { billConverter, orderItemConverter } from '@/lib/firebase/converters'
 import { db } from '@/lib/firebase/init'
-import type { Bill } from '@shared/types/firestore'
+import type { Bill, PaymentCurrency } from '@shared/types/firestore'
 import { planAllocation, type UnassignedGroup } from './utils'
 
 export interface BillLineSelection {
@@ -147,11 +147,20 @@ export async function releaseBill(billId: string, orderId: string): Promise<void
   })
 }
 
+export interface BillPayment {
+  currency: PaymentCurrency
+  /** Amount handed over in the minor unit of `currency` (Ft, or euro cent). */
+  paidAmountMinor: number
+  /** Rate used for the conversion, null for a HUF payment. */
+  eurRateHuf: number | null
+}
+
 export async function markBillPaid(
   billId: string,
   tableId: string,
   orderId: string,
-  tipHuf = 0,
+  tipHuf: number,
+  payment: BillPayment,
 ): Promise<void> {
   // The sibling bill ids are collected outside the transaction because the
   // client SDK cannot run a query inside one. Their *state* is read inside it,
@@ -173,10 +182,15 @@ export async function markBillPaid(
     // The bill being settled right now counts as paid.
     const allPaid = otherSnaps.every((s) => s.data()?.paid === true)
 
+    // The payment record is written in the same update as `paid`, so a settled
+    // bill can never exist without the currency and rate it was settled at.
     tx.update(doc(db, 'bills', billId), {
       paid: true,
       paidAt: serverTimestamp(),
       tipHuf,
+      paymentCurrency: payment.currency,
+      paidAmountMinor: payment.paidAmountMinor,
+      eurRateHuf: payment.eurRateHuf,
     })
 
     if (allPaid) {

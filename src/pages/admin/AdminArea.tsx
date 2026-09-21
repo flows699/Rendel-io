@@ -6,6 +6,7 @@ import { BillsPage } from './BillsPage'
 import { DashboardPage } from './DashboardPage'
 import { IngredientsPage } from './IngredientsPage'
 import { ProductsPage } from './ProductsPage'
+import { SettingsPage } from './SettingsPage'
 import { TablesPage } from './TablesPage'
 import { UsersPage } from './UsersPage'
 
@@ -17,6 +18,7 @@ const NAV_ITEMS = [
   { to: 'products', label: 'Termékek' },
   { to: 'ingredients', label: 'Alapanyagok' },
   { to: 'bills', label: 'Számlák' },
+  { to: 'settings', label: 'Beállítások' },
 ]
 
 export function AdminArea() {
@@ -38,6 +40,7 @@ export function AdminArea() {
           <Route path="products" element={<ProductsPage />} />
           <Route path="ingredients" element={<IngredientsPage />} />
           <Route path="bills" element={<BillsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
         </Routes>
       </main>
     </SidebarLayout>

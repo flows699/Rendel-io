@@ -154,6 +154,9 @@ reads. See `DECISIONS.md` (2026-09-20).
   paid: boolean;
   paidAt?: Timestamp;
   createdAt: Timestamp;
+  paymentCurrency?: 'HUF' | 'EUR';           // what the guest actually settled in
+  paidAmountMinor?: number;                  // in the minor unit: Ft for HUF, cent for EUR
+  eurRateHuf?: number | null;                // rate snapshot at payment time, null for HUF
 }
 ```
 
@@ -161,7 +164,24 @@ A single order can have multiple bills (számlabontás): each `OrderItem.billId`
 
 **Tips (`tipHuf`)**: kept separate from `totalHuf` so venue revenue and gratuities never mix — the amount actually collected is `totalHuf + tipHuf`. Set via `markBillPaid` when the waiter marks the bill paid; absent/`0` means no tip. See `DECISIONS.md` (2026-07-25).
 
-**Immutability**: `itemIds` and `totalHuf` are write-once — a legitimate update only ever touches `paid` / `paidAt` / `tipHuf` (enforced in `firestore.rules`). An unpaid bill can be **deleted** (`releaseBill`, "feloldás") to fix a bad split: its items' `billId` is cleared and they return to the unbilled pool. A `paid` bill is final — it can never be updated, deleted, or have its items detached again.
+**Payment currency**: HUF is the canonical currency of the system — `totalHuf` and `tipHuf` are always integer forint, whatever the guest pays with. Paying in euro is recorded, not priced: `markBillPaid` writes `paymentCurrency`, the amount handed over (`paidAmountMinor`, always an integer in that currency's minor unit) and the `eurRateHuf` in force at that moment. The rate is snapshotted for the same reason `priceHufSnapshot` is: a later rate change must not rewrite what a closed bill was worth. Revenue reporting sums `totalHuf` and is therefore currency-independent. See `DECISIONS.md` (2026-09-20).
+
+**Immutability**: `itemIds` and `totalHuf` are write-once — a legitimate update only ever touches `paid` / `paidAt` / `tipHuf` / the three payment fields (enforced in `firestore.rules`). An unpaid bill can be **deleted** (`releaseBill`, "feloldás") to fix a bad split: its items' `billId` is cleared and they return to the unbilled pool. A `paid` bill is final — it can never be updated, deleted, or have its items detached again.
+
+---
+
+## `/settings/{settingsId}`
+
+Single document, id `general`.
+
+```ts
+{
+  eurRateHuf: number;                        // 1 EUR = N Ft, integer
+  updatedAt: Timestamp;
+}
+```
+
+Venue-wide operational settings the admin edits (`/admin/settings`). Readable by every signed-in role — the waiter needs the rate to take a euro payment — writable by admin only.
 
 ---
 

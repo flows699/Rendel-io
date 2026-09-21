@@ -334,6 +334,18 @@ async function seedOrders(waiterUid: string, bartenderUid: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+async function seedSettings() {
+  await db.collection('settings').doc('general').set({
+    eurRateHuf: 400,
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+  console.log('  eurRateHuf: 400')
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -352,6 +364,9 @@ async function main() {
 
   console.log('Seeding recipes...')
   await seedRecipes()
+
+  console.log('Seeding settings...')
+  await seedSettings()
 
   console.log('Seeding orders & bills...')
   await seedOrders(uids['waiter'], uids['bartender'])

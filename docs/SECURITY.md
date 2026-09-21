@@ -24,14 +24,15 @@ looks the way it does. Read the file for the exact predicates.
 | Path | Read | Write |
 |---|---|---|
 | `/users/{uid}` | own doc, or admin | **nobody** — Cloud Functions only |
-| `/tables/{id}` | any signed-in | admin: everything. Waiter: `update` limited to the `status` key **and** to the values `free` / `occupied` — checking only the key would let a waiter forge a reservation state |
+| `/tables/{id}` | any signed-in | admin: everything. Waiter: `update` limited to the `status` and `reservation` keys **and** to the values `free` / `occupied`, with `reservation` writable only as `null` — checking only the keys would let a waiter forge a reservation state or book a table |
 | `/products/{id}` | any signed-in | admin |
 | `/recipes/{id}` | admin, bartender | admin |
 | `/ingredients/{id}` | admin, bartender | admin. Decrements never pass through rules at all — `completeOrderItem` writes them with the Admin SDK |
 | `/{path=**}/items/{itemId}` | any signed-in | — (read-only wildcard; `collectionGroup` queries are not covered by the nested match below) |
 | `/orders/{orderId}` | any signed-in | create: waiter/admin, `waiterId == auth.uid`. Update: waiter/admin, `hasOnly(['status','updatedAt'])` with a valid status — the bartender never writes an order header, and `waiterId`/`tableId` are frozen after creation. Delete: never |
-| `/orders/{orderId}/items/{itemId}` | any signed-in | create: waiter/admin with int quantity/price and status in `new`/`served`. Update: five explicit branches (edit a `new` line, serve a `ready` line, attach to a bill, shrink an unbilled remainder, detach from an *unpaid* bill, and bartender/admin `new → in_progress`). Notably the bartender **cannot** set `ready` — only `completeOrderItem` can. Delete: never |
-| `/bills/{id}` | any signed-in | create: waiter/admin with `paid == false`. Update: only while unpaid, `hasOnly(['paid','paidAt','tipHuf'])` — so `itemIds`/`totalHuf` are write-once. Delete: only while unpaid (that is what "feloldás" does). The bartender has no bill access at all |
+| `/orders/{orderId}/items/{itemId}` | any signed-in | create: waiter/admin with int quantity/price and status in `new`/`served`. Update: five explicit branches (edit a `new` line, serve a `ready` line, attach to a bill, shrink an unbilled remainder, detach from an *unpaid* bill, and bartender/admin moving a card between `new` and `in_progress` in either direction). Notably the bartender **cannot** set `ready` — only `completeOrderItem` can. Delete: never |
+| `/settings/{id}` | any signed-in (the waiter needs the EUR rate to take a payment) | write: admin only — the rate is pricing-adjacent, same authority as `/products` |
+| `/bills/{id}` | any signed-in | create: waiter/admin with `paid == false`. Update: only while unpaid, `hasOnly(['paid','paidAt','tipHuf','paymentCurrency','paidAmountMinor','eurRateHuf'])` — so `itemIds`/`totalHuf` are write-once and the payment record can only be written by the same update that settles the bill. Delete: only while unpaid (that is what "feloldás" does). The bartender has no bill access at all |
 
 Two invariants are worth calling out because the item rules exist to protect them:
 

@@ -9,9 +9,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { formatHuf } from '@/lib/format'
+import { useSettings } from '@/features/settings'
+import { isValidEurRate, payableMinor } from '@/lib/currency'
+import { formatEur, formatHuf } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Bill, OrderItem } from '@shared/types/firestore'
+import type { Bill, OrderItem, PaymentCurrency } from '@shared/types/firestore'
 import { createBill, markBillPaid, releaseBill, type BillLineSelection } from '../api'
 import { useBills } from '../hooks/useBills'
 import {
@@ -92,17 +94,21 @@ function BillCard({
   items,
   index,
   orderId,
+  eurRateHuf,
 }: {
   bill: Bill
   items: OrderItem[]
   index: number
   orderId: string
+  /** Current venue rate, null when the admin has not set a usable one. */
+  eurRateHuf: number | null
 }) {
   const [paying, setPaying] = useState(false)
   const [releasing, setReleasing] = useState(false)
   const [confirmingRelease, setConfirmingRelease] = useState(false)
   const [selectedPercent, setSelectedPercent] = useState<number>(0)
   const [customTip, setCustomTip] = useState('')
+  const [currency, setCurrency] = useState<PaymentCurrency>('HUF')
 
   // A non-empty custom amount overrides the percent selection.
   const isCustom = customTip !== ''
@@ -110,6 +116,21 @@ function BillCard({
   const tipHuf = isCustom ? customTipHuf : calcTipFromPercent(bill.totalHuf, selectedPercent)
   const payTotal = bill.totalHuf + tipHuf
   const paidTip = bill.tipHuf ?? 0
+
+  const eurAvailable = isValidEurRate(eurRateHuf)
+  // Falling back to HUF keeps the card payable if the rate disappears while
+  // the dialog is open (admin cleared it) instead of blocking the payment.
+  const payCurrency: PaymentCurrency = currency === 'EUR' && eurAvailable ? 'EUR' : 'HUF'
+  const payAmountMinor = payableMinor(bill.totalHuf, tipHuf, payCurrency, eurRateHuf)
+  const payLabel =
+    payCurrency === 'EUR' ? formatEur(payAmountMinor) : formatHuf(payAmountMinor)
+
+  // How a settled bill is shown: in the currency it was actually settled in.
+  const paidCurrency: PaymentCurrency = bill.paymentCurrency ?? 'HUF'
+  const paidLabel =
+    paidCurrency === 'EUR' && bill.paidAmountMinor != null
+      ? formatEur(bill.paidAmountMinor)
+      : formatHuf(bill.totalHuf + paidTip)
 
   function selectPercent(percent: number) {
     setSelectedPercent(percent)
@@ -119,7 +140,11 @@ function BillCard({
   async function handlePay() {
     setPaying(true)
     try {
-      await markBillPaid(bill.id, bill.tableId, orderId, tipHuf)
+      await markBillPaid(bill.id, bill.tableId, orderId, tipHuf, {
+        currency: payCurrency,
+        paidAmountMinor: payAmountMinor,
+        eurRateHuf: payCurrency === 'EUR' ? eurRateHuf : null,
+      })
       toast.success(`${index}. számla kifizetve`)
     } catch {
       toast.error('Hiba a fizetés rögzítésekor')
@@ -147,7 +172,7 @@ function BillCard({
         <span className="font-medium">{index}. számla</span>
         <div className="flex items-center gap-2">
           <span className="tabular-nums text-sm font-semibold">
-            {formatHuf(bill.paid ? bill.totalHuf + paidTip : bill.totalHuf)}
+            {bill.paid ? paidLabel : formatHuf(bill.totalHuf)}
           </span>
           {bill.paid ? (
             <Badge className="bg-green-600 text-white hover:bg-green-600">Fizetve ✓</Badge>
@@ -158,15 +183,28 @@ function BillCard({
               disabled={paying}
               onClick={handlePay}
             >
-              {paying ? 'Feldolgozás…' : `Fizetve — ${formatHuf(payTotal)}`}
+              {paying ? 'Feldolgozás…' : `Fizetve — ${payLabel}`}
             </Button>
           )}
         </div>
       </div>
 
-      {bill.paid && paidTip > 0 && (
+      {bill.paid && (paidTip > 0 || paidCurrency === 'EUR') && (
         <p className="mb-2 text-xs text-muted-foreground">
-          Borravaló: <span className="tabular-nums">{formatHuf(paidTip)}</span>
+          {paidTip > 0 && (
+            <>
+              Borravaló: <span className="tabular-nums">{formatHuf(paidTip)}</span>
+            </>
+          )}
+          {paidCurrency === 'EUR' && bill.eurRateHuf != null && (
+            <>
+              {paidTip > 0 && ' · '}
+              Euróban fizetve:{' '}
+              <span className="tabular-nums">
+                {formatHuf(bill.totalHuf + paidTip)} · {bill.eurRateHuf} Ft/€
+              </span>
+            </>
+          )}
         </p>
       )}
 
@@ -199,6 +237,44 @@ function BillCard({
               onChange={(e) => setCustomTip(e.target.value)}
               className="h-11 w-28"
             />
+          </div>
+
+          {/* Payment currency. The tip is always entered in HUF: the bill is
+              priced in HUF and converting once, on the gross total, keeps the
+              euro amount consistent with the forint amount shown. */}
+          <p className="pt-1 text-xs font-medium text-muted-foreground">Fizetés pénzneme</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['HUF', 'EUR'] as const).map((option) => {
+              const disabled = option === 'EUR' && !eurAvailable
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setCurrency(option)}
+                  className={cn(
+                    'h-11 shrink-0 rounded-md border px-3 text-xs font-medium transition-colors',
+                    payCurrency === option
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border text-muted-foreground hover:bg-accent',
+                    disabled && 'cursor-not-allowed opacity-50 hover:bg-transparent',
+                  )}
+                  title={disabled ? 'Nincs beállított euró árfolyam' : undefined}
+                >
+                  {option === 'HUF' ? 'Forint' : 'Euró'}
+                </button>
+              )
+            })}
+            {payCurrency === 'EUR' && (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {formatHuf(payTotal)} · {eurRateHuf} Ft/€
+              </span>
+            )}
+            {!eurAvailable && (
+              <span className="text-xs text-muted-foreground">
+                Euró árfolyam nincs beállítva (Admin → Beállítások)
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -273,6 +349,8 @@ export function BillingDialog({
   const [selection, setSelection] = useState<Record<string, number>>({})
   const [creating, setCreating] = useState(false)
   const { bills } = useBills(orderId)
+  const { settings } = useSettings()
+  const eurRateHuf = isValidEurRate(settings?.eurRateHuf) ? settings!.eurRateHuf : null
 
   const groups = groupUnassignedItems(servedItems)
   const unassignedItems = groups.flatMap((g) => g.items)
@@ -410,6 +488,7 @@ export function BillingDialog({
                     index={i + 1}
                     items={servedItems.filter((item) => bill.itemIds.includes(item.id))}
                     orderId={orderId}
+                    eurRateHuf={eurRateHuf}
                   />
                 ))}
               </div>

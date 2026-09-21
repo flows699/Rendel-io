@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { aggregateBillsByPeriod, calcTotalTips, useAllBills } from '@/features/billing'
 import type { BillPeriod } from '@/features/billing'
 import { useTables } from '@/features/tables'
-import { formatHuf } from '@/lib/format'
+import { formatEur, formatHuf } from '@/lib/format'
 
 type Filter = 'all' | 'paid' | 'open'
 
@@ -195,6 +195,13 @@ export function BillsPage() {
                         <td className="px-4 py-3 font-medium">{tableLabel}</td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {formatHuf(bill.totalHuf)}
+                          {/* Revenue is reported in HUF; the EUR line only says
+                              what the guest actually handed over. */}
+                          {bill.paymentCurrency === 'EUR' && bill.paidAmountMinor != null && (
+                            <span className="ml-2 rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
+                              {formatEur(bill.paidAmountMinor)}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {formatHuf(bill.tipHuf ?? 0)}

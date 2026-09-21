@@ -30,6 +30,18 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-20 — Euro is a payment attribute, not a second set of prices
+
+**Context**: the venue wanted to accept euro. The project's hard rule is that money is integer HUF (`priceHuf`, `totalHuf`), and the thesis' reporting is built on summing `totalHuf`.
+
+**Decision**: keep HUF canonical and record the payment. Products, order items, bill totals and tips stay integer forint; at payment time the waiter picks HUF or EUR, and the bill stores `paymentCurrency`, `paidAmountMinor` (integer — forint, or euro **cent**) and `eurRateHuf`, the rate in force at that moment. Conversion happens once, on `totalHuf + tipHuf`, in `src/lib/currency.ts`. The rate lives in `/settings/general`, editable by the admin.
+
+**Alternatives considered**: a parallel `priceEur` on every product — rejected: two prices drift, and the integer-HUF rule dies with them. Converting per line — rejected: rounding each line separately makes the euro total disagree with the forint total the guest was shown. A live exchange-rate API — rejected: a network dependency in the payment path, for a number a venue sets once a day anyway.
+
+**Consequences**: revenue figures stay currency-independent and need no back-conversion. A euro payment's cent amount is a historical fact, not a derived value — changing the rate never rewrites a settled bill.
+
+---
+
 ### 2026-09-20 — Bartender may move a card back from Folyamatban to Új
 
 **Context**: the Kanban board was one-way. A card tapped by mistake could only go forward, and going forward is `completeOrderItem` — which deducts stock.

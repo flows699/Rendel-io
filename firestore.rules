@@ -148,6 +148,14 @@ service cloud.firestore {
       }
     }
 
+    // /settings/{id} — venue-wide settings (EUR exchange rate). Every role
+    // reads it (the waiter needs the rate to take a payment); only the admin
+    // may set it, exactly like /products pricing.
+    match /settings/{id} {
+      allow read:  if isSignedIn();
+      allow write: if isRole('admin');
+    }
+
     // /bills — waiter creates and updates payment status.
     // A paid bill is final: no further update, delete, or release (see markBillPaid /
     // releaseBill in src/features/billing/api.ts). resource.data is the pre-write
@@ -160,7 +168,8 @@ service cloud.firestore {
       allow update: if isOneOf(['waiter', 'admin']) &&
                        resource.data.paid == false &&
                        request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['paid', 'paidAt', 'tipHuf']);
+                         .hasOnly(['paid', 'paidAt', 'tipHuf',
+                                   'paymentCurrency', 'paidAmountMinor', 'eurRateHuf']);
       allow delete: if isOneOf(['waiter', 'admin']) && resource.data.paid == false;
     }
   }

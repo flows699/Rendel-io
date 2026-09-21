@@ -13,6 +13,7 @@ import {
   OrderSchema,
   ProductSchema,
   RecipeSchema,
+  SettingsSchema,
   TableSchema,
   UserSchema,
   type Bill,
@@ -21,6 +22,7 @@ import {
   type OrderItem,
   type Product,
   type Recipe,
+  type Settings,
   type Table,
   type User,
 } from '@shared/types/firestore'
@@ -50,3 +52,4 @@ export const recipeConverter = makeConverter<Recipe>(RecipeSchema)
 export const orderConverter = makeConverter<Order>(OrderSchema)
 export const orderItemConverter = makeConverter<OrderItem>(OrderItemSchema)
 export const billConverter = makeConverter<Bill>(BillSchema)
+export const settingsConverter = makeConverter<Settings>(SettingsSchema)
