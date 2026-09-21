@@ -299,3 +299,36 @@ functions emulátor más projekt-id alatt szolgált ki — mindkettő javítva, 
 mostantól végig zöld (127 unit + 67 rules + 24 integrációs).
 
 - [x] Javítva: a pincér „Asztal felszabadítása" gombja rules-ba ütközött (`status` + `reservation` páros írás) — a waiter ág mostantól engedi a foglalás **törlését** (beírását nem)
+
+---
+
+## M16 — Védés előtti megerősítés (2026-09-20)
+
+**Cél:** a felderítésben talált integritás-rések lezárása, majd audit trail és riportok.
+
+### Fázis 0 — integritás-rések
+
+- [x] `firestore.rules`: a `new` tétel update ága `hasOnly(['status','quantity'])` + `quantity is int && > 0`
+      (eddig bármely mező írható volt → `quantity: -100` a „Kész" gombon át **készletet hozott létre**)
+- [x] `completeOrderItem`: független mennyiség-ellenőrzés a tranzakción belül (defense in depth)
+- [x] 8 rules teszt az engedett/tiltott kulcsokra + 2 integrációs teszt hamisított mennyiségre
+- [x] `saveIngredient` szétbontva `createIngredient` / `updateIngredient`-re — a szerkesztés
+      többé nem írja a `currentAmount`-ot (eddig visszaírta a levont készletet)
+- [x] `revokeRefreshTokens` a `deactivateUser`-ben és szerepkör-váltáskor az `updateUser`-ben
+- [x] 3 integrációs teszt a session-visszavonásra
+- [x] Három bejegyzés a `docs/DECISIONS.md`-be
+
+**Állapot:** `npm run test:all` zöld — 127 unit + **75** rules (volt 67) + **29** integrációs (volt 24).
+
+### Hátralévő fázisok
+
+A részletes terv: `~/.claude/plans/compressed-enchanting-catmull.md`
+
+- [ ] **1.** Szerveroldali korrektség — `settleBill` callable, atomi user-műveletek, Zod parse cast helyett
+- [ ] **2.** `stockMovements` audit trail (a legnagyobb védés-értékű hozzáadás)
+- [ ] **3.** Doksi ↔ kód — `@shared` a `functions/`-ben, RTL telepítése, converter-validáció íráskor
+- [ ] **4.** Robusztusság — 9 hiányzó `onSnapshot` hibakezelő, error boundary, 404, offline
+- [ ] **5.** Kódminőség — hook-konszolidáció, duplikált címke-térképek, latens render-loop
+- [ ] **6.** UX / a11y / reszponzivitás — drawer fókuszkezelés, `DialogDescription`, live region, táblázat-görgetés
+- [ ] **7.** Tesztek — az integrációs tesztek ne replikálják a kódot; 5 teszteletlen függvény
+- [ ] **8.** Riportok — `useAllBills` korlátozása, `paidAt` szerinti csoportosítás, kimutatások
