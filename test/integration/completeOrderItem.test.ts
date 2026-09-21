@@ -29,7 +29,7 @@ function adminFirestore() {
 }
 
 // ── client SDK (respects rules, used to call functions) ───────────────────────
-const clientApp = initializeApp({ projectId: PROJECT_ID }, 'integration-test')
+const clientApp = initializeApp({ projectId: PROJECT_ID, apiKey: 'fake-api-key' }, 'integration-test')
 const auth = getAuth(clientApp)
 const db = getFirestore(clientApp)
 const functions = getFunctions(clientApp, 'us-central1')

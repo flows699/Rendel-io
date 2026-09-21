@@ -11,6 +11,7 @@
  *   firebase emulators:exec --only auth,firestore "npm run test:integration"
  */
 import { initializeApp } from 'firebase/app'
+import { connectAuthEmulator, getAuth, signInWithCustomToken } from 'firebase/auth'
 import {
   collection,
   connectFirestoreEmulator,
@@ -40,10 +41,23 @@ function adminDb() {
 }
 
 // ── client SDK (same pattern as src/features/tables/api.ts) ───────────────────
-const clientApp = initializeApp({ projectId: PROJECT_ID }, 'save-table-test')
+// Signed in with the role claim the app itself uses, so these writes take the
+// same firestore.rules path as production. apiKey is required by getAuth even
+// against the emulator; any string works.
+const clientApp = initializeApp(
+  { projectId: PROJECT_ID, apiKey: 'fake-api-key' },
+  'save-table-test',
+)
+const auth = getAuth(clientApp)
 const db = getFirestore(clientApp)
 
+connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
 connectFirestoreEmulator(db, '127.0.0.1', 8080)
+
+async function signIn() {
+  const token = await adminApp.auth().createCustomToken('test-admin', { role: 'admin' })
+  await signInWithCustomToken(auth, token)
+}
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 async function clearEmulatorData() {
@@ -59,9 +73,11 @@ function newTableId(): string {
   return doc(collection(db, 'tables')).id
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   process.env['FIRESTORE_EMULATOR_HOST'] = '127.0.0.1:8080'
+  process.env['FIREBASE_AUTH_EMULATOR_HOST'] = '127.0.0.1:9099'
   initAdmin()
+  await signIn()
 })
 
 beforeEach(clearEmulatorData)

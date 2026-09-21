@@ -50,7 +50,10 @@ npm test
 npm test -- --watch
 
 # Integration tests (against emulator)
-firebase emulators:exec --only firestore,functions "npm run test:integration"
+# --project demo-rendel-io matters: the test clients are built with that id, and
+# a callable is served under the project the emulator was started with — start it
+# as `rendel-io` and every httpsCallable in the suite answers `not-found`.
+firebase emulators:exec --project demo-rendel-io --only auth,firestore,functions "npm run test:integration"
 
 # Rules tests
 firebase emulators:exec --only firestore "npm run test:rules"

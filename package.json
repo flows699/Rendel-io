@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:rules": "vitest run --config vitest.rules.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:all": "npm test && firebase emulators:exec --only auth,firestore,functions \"npm run test:rules && npm run test:integration\""
+    "test:all": "npm test && firebase emulators:exec --project demo-rendel-io --only auth,firestore,functions \"npm run test:rules && npm run test:integration\""
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.2.10",

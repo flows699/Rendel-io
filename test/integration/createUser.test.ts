@@ -18,7 +18,7 @@ function initAdmin() {
   if (existing) {
     adminApp = existing
   } else {
-    adminApp = admin.initializeApp({ projectId: PROJECT_ID }, 'create-user-test')
+    adminApp = admin.initializeApp({ projectId: PROJECT_ID, apiKey: 'fake-api-key' }, 'create-user-test')
   }
 }
 
@@ -35,7 +35,7 @@ beforeAll(() => {
   try {
     clientApp = getApp('create-user-client')
   } catch {
-    clientApp = initializeApp({ projectId: PROJECT_ID }, 'create-user-client')
+    clientApp = initializeApp({ projectId: PROJECT_ID, apiKey: 'fake-api-key' }, 'create-user-client')
   }
 
   const auth = getAuth(clientApp)
