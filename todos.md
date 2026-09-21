@@ -324,14 +324,18 @@ mostantól végig zöld (127 unit + 67 rules + 24 integrációs).
 
 A részletes terv: `~/.claude/plans/compressed-enchanting-catmull.md`
 
+A scope a védésre szűkítve: ami nem hoz jegyet és csak kockázatot ad a zöld
+tesztekre, az az **M17 — Jövőbeli továbbfejlesztés** szakaszba került.
+
 - [x] **1.** Szerveroldali korrektség — lásd lent
-- [ ] **2.** `stockMovements` audit trail (a legnagyobb védés-értékű hozzáadás)
-- [ ] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), RTL telepítése, converter-validáció íráskor
-- [ ] **4.** Robusztusság — 9 hiányzó `onSnapshot` hibakezelő, error boundary, 404, offline
-- [ ] **5.** Kódminőség — hook-konszolidáció, duplikált címke-térképek, latens render-loop
-- [ ] **6.** UX / a11y / reszponzivitás — drawer fókuszkezelés, `DialogDescription`, live region, táblázat-görgetés
-- [ ] **7.** Tesztek — az integrációs tesztek ne replikálják a kódot; 5 teszteletlen függvény
-- [ ] **8.** Riportok — `useAllBills` korlátozása, `paidAt` szerinti csoportosítás, kimutatások
+- [ ] **2.** `stockMovements` audit trail (a legnagyobb védés-értékű hozzáadás; csak ha a dolgozat szövege már kész)
+- [ ] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), converter-validáció íráskor (saját hard rule), RTL telepítése
+- [ ] **4.** Robusztusság — error boundary, 9 hiányzó `onSnapshot` hibakezelő, 404 oldal
+- [ ] **8.** `useAllBills` korlátozása (korlátlan query — valódi hiba)
+
+**Vonal a védés előtt:** M13 smoke test → error boundary → `onSnapshot`
+hibakezelők → `useAllBills` limit. Utána **kódfagyasztás**, és a dolgozat
+szövege következik.
 
 ### Fázis 1 — szerveroldali korrektség
 
@@ -372,3 +376,32 @@ lekérdezésen múlik, szerverre került.
 
 **Átvitt:** az 1.6 (készlet-visszavezetés) a 2. fázisba — a `stockMovements`
 főkönyv után `reversal` típusú mozgásként adódik, előtte nem.
+
+---
+
+## M17 — Jövőbeli továbbfejlesztés (a szakdolgozat scope-ján kívül)
+
+Ezek a pontok valós javítások, de a védésen nem hoznak pontot: vagy tisztán
+belső kódminőség, vagy production-szintű üzemeltetési igény. Zöld tesztek
+mellett hozzájuk nyúlni a védés előtt nettó kockázat. A dolgozat
+„Továbbfejlesztési lehetőségek" fejezetébe viszont jól illenek.
+
+**Üzemeltetés / robusztusság**
+- Offline támogatás (Firestore perzisztencia, sorba állított írások, újracsatlakozás)
+- Riportok és kimutatások: `paidAt` szerinti csoportosítás, napi/havi forgalmi
+  kimutatás, termékenkénti fogyás — ez önálló feature, nem hardening
+
+**Kódminőség (egykori 5. fázis)**
+- Hook-konszolidáció (átfedő `useFirestore*` wrapperek összevonása)
+- Duplikált címke-térképek egy közös forrásba
+- Latens render-loop felszámolása
+
+**UX / akadálymentesítés (egykori 6. fázis)**
+- Drawer fókuszkezelés (focus trap, `Esc`, visszaadott fókusz)
+- `DialogDescription` minden dialógusra
+- Live region a státuszváltozásokhoz (képernyőolvasó)
+- Táblázat-görgetés kis kijelzőn
+
+**Tesztek (egykori 7. fázis)**
+- Az integrációs tesztek ne replikálják a tesztelt kód logikáját
+- 5 jelenleg teszteletlen függvény lefedése
