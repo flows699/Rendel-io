@@ -1,11 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
-import { LogoutButton } from '@/features/auth'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import { Menu01Icon } from '@hugeicons/core-free-icons'
+import { LogoutButton, useAuth } from '@/features/auth'
+import { ThemeToggle } from '@/features/theme'
 import { cn } from '@/lib/utils'
+import { BrandMark } from './BrandMark'
 
-interface NavItem {
+export interface NavItem {
   to: string
   label: string
+  icon: IconSvgElement
   /** Optional count rendered as a badge next to the label (e.g. ready items) */
   badge?: number
 }
@@ -23,6 +28,15 @@ interface Props {
   children: ReactNode
 }
 
+function initials(name: string): string {
+  return name
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join('')
+}
+
 /**
  * Shared sidebar layout used by all three role areas.
  * Keeps the visual shell identical across roles; the caller controls
@@ -36,80 +50,101 @@ interface Props {
 export function SidebarLayout({ title, subtitle, homePath, navItems, children }: Props) {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
+  const { user } = useAuth()
+  const userName = user?.displayName || user?.email || ''
 
   return (
-    <div className="flex min-h-screen bg-muted/30">
+    <div className="flex min-h-screen bg-background">
       {open && (
         <button
           type="button"
           aria-label="Menü bezárása"
           onClick={close}
-          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          className="fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px] md:hidden"
         />
       )}
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex h-screen w-60 flex-col gap-1 border-r bg-card p-4 shadow-sm transition-transform duration-200',
+          'fixed inset-y-0 left-0 z-40 flex h-screen w-60 flex-col gap-1 border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground transition-transform duration-200',
           'md:sticky md:top-0 md:z-auto md:translate-x-0 md:self-start',
-          open ? 'translate-x-0' : '-translate-x-full',
+          open ? 'translate-x-0 shadow-xl' : '-translate-x-full',
         )}
       >
-        <div className="mb-6 px-3">
-          <NavLink
-            to={homePath}
-            aria-label={subtitle}
-            onClick={close}
-            className="block hover:opacity-80 transition-opacity"
-          >
-            <p className="text-xl font-bold text-primary tracking-tight">{title}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
-          </NavLink>
-        </div>
-        <nav className="flex flex-col gap-1">
-          {navItems.map(({ to, label, badge }) => (
+        <NavLink
+          to={homePath}
+          aria-label={subtitle}
+          onClick={close}
+          className="mb-5 flex items-center gap-3 rounded-xl px-2 py-2 transition-opacity hover:opacity-80"
+        >
+          <BrandMark />
+          <div className="min-w-0">
+            <p className="text-lg font-bold leading-tight tracking-tight">{title}</p>
+            <p className="text-xs text-muted-foreground">{subtitle}</p>
+          </div>
+        </NavLink>
+
+        <nav className="flex flex-col gap-0.5">
+          {navItems.map(({ to, label, icon, badge }) => (
             <NavLink
               key={to}
               to={to}
               onClick={close}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-11 items-center gap-2 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
+                  'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                    ? 'bg-sidebar-primary text-sidebar-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                 )
               }
             >
+              <HugeiconsIcon icon={icon} size={20} strokeWidth={1.8} />
               <span className="flex-1">{label}</span>
               {badge !== undefined && badge > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-success px-1.5 text-[10px] font-bold text-white">
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-success px-1.5 text-[10px] font-bold text-success-foreground">
                   {badge}
                 </span>
               )}
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto">
-          <LogoutButton />
+
+        <div className="mt-auto space-y-2 border-t border-sidebar-border pt-3">
+          <div className="flex items-center gap-2 px-1">
+            <span
+              aria-hidden
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary"
+            >
+              {initials(userName)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{userName}</p>
+              <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+            </div>
+            <ThemeToggle />
+          </div>
+          <LogoutButton className="w-full" />
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-2 border-b bg-card px-2 py-2 md:hidden">
+        <div className="sticky top-0 z-20 flex items-center gap-2 border-b bg-sidebar/90 px-2 py-2 backdrop-blur md:hidden">
           <button
             type="button"
             aria-label="Menü megnyitása"
             aria-expanded={open}
             onClick={() => setOpen(true)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-xl hover:bg-accent"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-sidebar-accent"
           >
-            ☰
+            <HugeiconsIcon icon={Menu01Icon} size={22} strokeWidth={1.8} />
           </button>
-          <div className="min-w-0">
-            <p className="truncate text-base font-bold text-primary tracking-tight">{title}</p>
+          <BrandMark className="size-8" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base font-bold leading-tight tracking-tight">{title}</p>
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
           </div>
+          <ThemeToggle />
         </div>
         {children}
       </div>

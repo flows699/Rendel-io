@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { aggregateBillsByPeriod, calcTotalTips, useAllBills } from '@/features/billing'
@@ -46,12 +47,11 @@ export function BillsPage() {
 
   return (
     <div className="space-y-6">
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Számlák</h1>
-          {!loading && (
-            <p className="text-sm text-muted-foreground mt-0.5">
+      <PageHeader
+        title="Számlák"
+        description={
+          loading ? 'Bevétel és borravaló időszakonként.' : (
+            <>
               Összes bevétel (fizetett):{' '}
               <span className="font-semibold text-foreground tabular-nums">
                 {formatHuf(totalRevenue)}
@@ -61,27 +61,27 @@ export function BillsPage() {
               <span className="font-semibold text-foreground tabular-nums">
                 {formatHuf(totalTips)}
               </span>
-            </p>
-          )}
-        </div>
-
-        {/* Status filter */}
-        <div className="flex rounded-md border overflow-hidden text-sm">
-          {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-3 py-1.5 transition-colors ${
-                filter === f
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-muted'
-              }`}
-            >
-              {FILTER_LABELS[f]}
-            </button>
-          ))}
-        </div>
-      </div>
+            </>
+          )
+        }
+        actions={
+          <div className="flex overflow-hidden rounded-lg border bg-card text-sm">
+            {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`px-3 py-1.5 transition-colors ${
+                  filter === f
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:bg-muted'
+                }`}
+              >
+                {FILTER_LABELS[f]}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       {/* ── Period summary section ── */}
       <div className="space-y-3">
@@ -90,7 +90,7 @@ export function BillsPage() {
             Bevétel időszakonként
           </h2>
           {/* Period toggle */}
-          <div className="flex rounded-md border overflow-hidden text-sm">
+          <div className="flex overflow-hidden rounded-lg border bg-card text-sm">
             {(Object.keys(PERIOD_LABELS) as BillPeriod[]).map((p) => (
               <button
                 key={p}
@@ -114,10 +114,10 @@ export function BillsPage() {
             ))}
           </div>
         ) : (
-          <div className="rounded-md border">
+          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/50">
+                <tr className="border-b bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3 text-left font-medium">Időszak</th>
                   <th className="px-4 py-3 text-right font-medium tabular-nums">Számlák</th>
                   <th className="px-4 py-3 text-right font-medium tabular-nums">Bevétel</th>
@@ -133,7 +133,7 @@ export function BillsPage() {
                   </tr>
                 ) : (
                   summaries.map((s) => (
-                    <tr key={s.key} className="border-b last:border-0 hover:bg-muted/30">
+                    <tr key={s.key} className="border-b last:border-0 transition-colors hover:bg-muted/40">
                       <td className="px-4 py-3">{s.label}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{s.count}</td>
                       <td className="px-4 py-3 text-right tabular-nums font-medium">
@@ -164,10 +164,10 @@ export function BillsPage() {
             ))}
           </div>
         ) : (
-          <div className="rounded-md border">
+          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/50">
+                <tr className="border-b bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3 text-left font-medium">Asztal</th>
                   <th className="px-4 py-3 text-right font-medium tabular-nums">Összeg</th>
                   <th className="px-4 py-3 text-right font-medium tabular-nums">Borravaló</th>
@@ -191,7 +191,7 @@ export function BillsPage() {
                         ? bill.createdAt.toDate().toLocaleString('hu-HU')
                         : '—'
                     return (
-                      <tr key={bill.id} className="border-b last:border-0 hover:bg-muted/30">
+                      <tr key={bill.id} className="border-b last:border-0 transition-colors hover:bg-muted/40">
                         <td className="px-4 py-3 font-medium">{tableLabel}</td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {formatHuf(bill.totalHuf)}

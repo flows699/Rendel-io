@@ -1,12 +1,14 @@
+import { PageHeader } from '@/components/shared/PageHeader'
 import { CreateUserDialog, UserList } from '@/features/users'
 
 export function UsersPage() {
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Felhasználók</h2>
-        <CreateUserDialog />
-      </div>
+      <PageHeader
+        title="Felhasználók"
+        description="Személyzet fiókjai és szerepkörei."
+        actions={<CreateUserDialog />}
+      />
       <UserList />
     </div>
   )

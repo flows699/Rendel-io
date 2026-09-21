@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
@@ -46,10 +47,11 @@ export function ProductsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Termékek</h1>
-        <Button onClick={() => setDialogProduct(null)}>+ Új termék</Button>
-      </div>
+      <PageHeader
+        title="Termékek"
+        description="Az itallap: árak, kategóriák és receptek."
+        actions={<Button onClick={() => setDialogProduct(null)}>+ Új termék</Button>}
+      />
 
       <div className="flex gap-3">
         <Input
@@ -83,10 +85,10 @@ export function ProductsPage() {
           ))}
         </div>
       ) : (
-        <div className="rounded-md border">
+        <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/50">
+              <tr className="border-b bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-4 py-3 text-left font-medium">Név</th>
                 <th className="px-4 py-3 text-left font-medium">Kategória</th>
                 <th className="px-4 py-3 text-right font-medium tabular-nums">Ár (Ft)</th>
@@ -102,7 +104,7 @@ export function ProductsPage() {
                 </tr>
               ) : (
                 filtered.map((product) => (
-                  <tr key={product.id} className="border-b last:border-0 hover:bg-muted/30">
+                  <tr key={product.id} className="border-b last:border-0 transition-colors hover:bg-muted/40">
                     <td className="px-4 py-3 font-medium">
                       <span>{product.name}</span>
                       {productsWithRecipe.has(product.id) && (

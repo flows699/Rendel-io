@@ -1,5 +1,15 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { SidebarLayout } from '@/components/shared/SidebarLayout'
+import {
+  DashboardSquare02Icon,
+  DrinkIcon,
+  Invoice03Icon,
+  KanbanIcon,
+  PackageIcon,
+  Settings02Icon,
+  TableRoundIcon,
+  UserGroupIcon,
+} from '@hugeicons/core-free-icons'
+import { SidebarLayout, type NavItem } from '@/components/shared/SidebarLayout'
 import { OrderPage } from '@/pages/pincer/OrderPage'
 import { BarPage } from './BarPage'
 import { BillsPage } from './BillsPage'
@@ -10,15 +20,15 @@ import { SettingsPage } from './SettingsPage'
 import { TablesPage } from './TablesPage'
 import { UsersPage } from './UsersPage'
 
-const NAV_ITEMS = [
-  { to: 'dashboard', label: 'Áttekintés' },
-  { to: 'tables', label: 'Asztalok' },
-  { to: 'bar', label: 'Bár' },
-  { to: 'users', label: 'Felhasználók' },
-  { to: 'products', label: 'Termékek' },
-  { to: 'ingredients', label: 'Alapanyagok' },
-  { to: 'bills', label: 'Számlák' },
-  { to: 'settings', label: 'Beállítások' },
+const NAV_ITEMS: NavItem[] = [
+  { to: 'dashboard', label: 'Áttekintés', icon: DashboardSquare02Icon },
+  { to: 'tables', label: 'Asztalok', icon: TableRoundIcon },
+  { to: 'bar', label: 'Bár', icon: KanbanIcon },
+  { to: 'users', label: 'Felhasználók', icon: UserGroupIcon },
+  { to: 'products', label: 'Termékek', icon: DrinkIcon },
+  { to: 'ingredients', label: 'Alapanyagok', icon: PackageIcon },
+  { to: 'bills', label: 'Számlák', icon: Invoice03Icon },
+  { to: 'settings', label: 'Beállítások', icon: Settings02Icon },
 ]
 
 export function AdminArea() {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -49,10 +50,11 @@ export function IngredientsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Alapanyagok</h1>
-        <Button onClick={() => setDialogIngredient(null)}>+ Új alapanyag</Button>
-      </div>
+      <PageHeader
+        title="Alapanyagok"
+        description="Raktárkészlet — a kész tételek automatikusan levonják."
+        actions={<Button onClick={() => setDialogIngredient(null)}>+ Új alapanyag</Button>}
+      />
 
       {loading ? (
         <div className="space-y-2">
@@ -61,10 +63,10 @@ export function IngredientsPage() {
           ))}
         </div>
       ) : (
-        <div className="rounded-md border">
+        <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/50">
+              <tr className="border-b bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-4 py-3 text-left font-medium">Név</th>
                 <th className="px-4 py-3 text-left font-medium">Egység</th>
                 <th className="px-4 py-3 text-right font-medium tabular-nums">Készlet</th>
@@ -85,7 +87,7 @@ export function IngredientsPage() {
                 ingredients.map((ing) => {
                   const status = getStockStatus(ing)
                   return (
-                    <tr key={ing.id} className={`border-b last:border-0 hover:bg-muted/30 ${STATUS_ROW_CLASS[status]}`}>
+                    <tr key={ing.id} className={`border-b last:border-0 transition-colors hover:bg-muted/40 ${STATUS_ROW_CLASS[status]}`}>
                       <td className="px-4 py-3 font-medium">{ing.name}</td>
                       <td className="px-4 py-3">{UNIT_LABELS[ing.baseUnit]}</td>
                       <td className={`px-4 py-3 text-right tabular-nums ${STATUS_AMOUNT_CLASS[status]}`}>

@@ -1,9 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { SidebarLayout } from '@/components/shared/SidebarLayout'
+import { TableRoundIcon } from '@hugeicons/core-free-icons'
+import { SidebarLayout, type NavItem } from '@/components/shared/SidebarLayout'
 import { OrderPage } from './OrderPage'
 import { TableView } from './TableView'
 
-const NAV_ITEMS = [{ to: 'tables', label: 'Asztalok' }]
+const NAV_ITEMS: NavItem[] = [{ to: 'tables', label: 'Asztalok', icon: TableRoundIcon }]
 
 export function PincerArea() {
   return (

@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { SidebarLayout } from '@/components/shared/SidebarLayout'
+import { FloorPlanIcon, KanbanIcon } from '@hugeicons/core-free-icons'
+import { SidebarLayout, type NavItem } from '@/components/shared/SidebarLayout'
 import { KanbanBoard } from '@/features/bar'
 import { FloorPlan, useReadyItemsByTable } from '@/features/tables'
 
@@ -7,9 +8,9 @@ export function BarArea() {
   const readyCounts = useReadyItemsByTable()
   const totalReady = Object.values(readyCounts).reduce((sum, n) => sum + n, 0)
 
-  const navItems = [
-    { to: 'kanban', label: 'Kanban' },
-    { to: 'floorplan', label: 'Alaprajz', badge: totalReady },
+  const navItems: NavItem[] = [
+    { to: 'kanban', label: 'Kanban', icon: KanbanIcon },
+    { to: 'floorplan', label: 'Alaprajz', icon: FloorPlanIcon, badge: totalReady },
   ]
 
   return (

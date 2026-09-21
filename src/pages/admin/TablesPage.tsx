@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { TABLE_STATUS_COLORS, TABLE_STATUS_LABELS } from '@/components/shared/status-colors'
 import { TableActionMenu } from '@/components/shared/TableActionMenu'
 import { Button } from '@/components/ui/button'
 import {
@@ -6,7 +8,10 @@ import {
   TableDialog,
   useReadyItemsByTable,
 } from '@/features/tables'
+import { cn } from '@/lib/utils'
 import type { Table } from '@shared/types/firestore'
+
+const LEGEND_STATUSES = ['free', 'occupied', 'reserved'] as const
 
 export function TablesPage() {
   const readyCounts = useReadyItemsByTable()
@@ -28,35 +33,32 @@ export function TablesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Asztalok</h1>
-        <div className="flex gap-2">
-          {editMode && (
-            <Button onClick={() => setEditTable(null)}>+ Új asztal</Button>
-          )}
-          <Button
-            variant={editMode ? 'default' : 'outline'}
-            onClick={() => setEditMode((v) => !v)}
-          >
-            {editMode ? 'Szerkesztés kész' : 'Szerkesztés'}
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Asztalok"
+        description="A terem alaprajza, élő asztalállapotokkal."
+        actions={
+          <>
+            {editMode && (
+              <Button onClick={() => setEditTable(null)}>+ Új asztal</Button>
+            )}
+            <Button
+              variant={editMode ? 'default' : 'outline'}
+              onClick={() => setEditMode((v) => !v)}
+            >
+              {editMode ? 'Szerkesztés kész' : 'Szerkesztés'}
+            </Button>
+          </>
+        }
+      />
 
       {/* Legend */}
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-3 w-3 rounded-sm border-2 border-green-500 bg-green-50" />
-          Szabad
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-3 w-3 rounded-sm border-2 border-red-400 bg-red-50" />
-          Foglalt
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-3 w-3 rounded-sm border-2 border-amber-400 bg-amber-50" />
-          Előfoglalt
-        </span>
+        {LEGEND_STATUSES.map((status) => (
+          <span key={status} className="flex items-center gap-1">
+            <span className={cn('inline-block h-3 w-3 rounded-sm border-2', TABLE_STATUS_COLORS[status])} />
+            {TABLE_STATUS_LABELS[status]}
+          </span>
+        ))}
         <span className="flex items-center gap-1">
           <span className="inline-block h-3 w-3 rounded-full bg-success" />
           Kész tétel badge

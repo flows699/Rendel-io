@@ -17,13 +17,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { BrandMark } from '@/components/shared/BrandMark'
 
 const loginSchema = z.object({
   email: z.string().email('Érvénytelen e-mail cím'),
@@ -71,13 +65,36 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl text-primary">Rendel.io</CardTitle>
-          <CardDescription>Lépj be a fiókodba</CardDescription>
-        </CardHeader>
-        <CardContent>
+    <div className="grid min-h-screen bg-background lg:grid-cols-2">
+      {/* Brand panel — desktop only; phones and tablets get straight to the form */}
+      <div className="relative hidden overflow-hidden bg-primary text-primary-foreground lg:flex lg:flex-col lg:justify-between lg:p-12 dark:bg-[color-mix(in_oklab,var(--primary)_28%,var(--background))] dark:text-foreground">
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgb(255_255_255/0.18),transparent_45%),radial-gradient(circle_at_85%_90%,rgb(0_0_0/0.25),transparent_50%)]"
+        />
+        <div className="relative flex items-center gap-3">
+          <BrandMark className="size-11 bg-primary-foreground/15 shadow-none ring-1 ring-primary-foreground/25 dark:text-foreground" />
+          <span className="text-2xl font-bold tracking-tight">Rendel.io</span>
+        </div>
+        <div className="relative max-w-md space-y-3">
+          <p className="text-4xl font-semibold leading-tight tracking-tight">
+            Rendelés a pulttól az asztalig.
+          </p>
+          <p className="text-primary-foreground/75 dark:text-foreground/70">
+            Asztalok, bár és készlet egy helyen — valós időben, az egész csapatnak.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-sm space-y-8">
+          <div className="space-y-4 text-center lg:text-left">
+            <BrandMark className="mx-auto size-12 lg:hidden" />
+            <div className="space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight">Üdv újra!</h1>
+              <p className="text-sm text-muted-foreground">Lépj be a fiókodba a folytatáshoz.</p>
+            </div>
+          </div>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
               <FormField
@@ -120,15 +137,16 @@ export function LoginPage() {
               )}
               <Button
                 type="submit"
-                className="w-full"
+                size="lg"
+                className="h-11 w-full"
                 disabled={form.formState.isSubmitting}
               >
                 {form.formState.isSubmitting ? 'Bejelentkezés…' : 'Bejelentkezés'}
               </Button>
             </form>
           </Form>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   )
 }
