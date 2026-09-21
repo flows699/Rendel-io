@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { doc } from 'firebase/firestore'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BillingDialog } from '@/features/billing'
 import {
   addOrderItem,
+  cancelOrder,
   cancelOrderItem,
   serveOrderItem,
   updateOrderItemQuantity,
@@ -14,6 +16,9 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useFirestoreDoc } from '@/hooks/useFirestoreDoc'
+import { tableConverter } from '@/lib/firebase/converters'
+import { db } from '@/lib/firebase/init'
 import { formatHuf } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { OrderItem, Product, ProductCategory } from '@shared/types/firestore'
@@ -162,14 +167,16 @@ function StatusSection({
 function ProductButton({
   product,
   orderId,
+  tableId,
 }: {
   product: Product
   orderId: string
+  tableId: string
 }) {
   return (
     <button
       onClick={() =>
-        addOrderItem(orderId, product, 1).catch(() =>
+        addOrderItem(orderId, tableId, product, 1).catch(() =>
           toast.error('Hiba a tétel hozzáadásakor'),
         )
       }
@@ -197,6 +204,26 @@ export function OrderPage() {
   const [search, setSearch] = useState('')
   const { products, loading: productsLoading } = useProducts()
   const { items, loading: itemsLoading } = useOrderItems(orderId ?? null)
+  // Memoized: useFirestoreDoc resubscribes whenever the ref identity changes
+  const tableRef = useMemo(
+    () => doc(db, 'tables', tableId ?? '_').withConverter(tableConverter),
+    [tableId],
+  )
+  const { data: table } = useFirestoreDoc(tableRef)
+
+  // Leaving an order that never received a single item cancels it, so no empty
+  // 'open' order is left behind for the table. The table itself was never
+  // seated (addOrderItem does that), so nothing else needs undoing.
+  const leaveOrder = useCallback(async () => {
+    if (orderId && !itemsLoading && items.length === 0) {
+      try {
+        await cancelOrder(orderId)
+      } catch {
+        // Non-critical: a stray empty order is reused on the next open
+      }
+    }
+    navigate(tablesPath)
+  }, [orderId, items.length, itemsLoading, navigate, tablesPath])
 
   const visibleItems = items.filter((i) => i.status !== 'cancelled')
   const totalHuf = visibleItems.reduce(
@@ -229,112 +256,126 @@ export function OrderPage() {
   if (!orderId || !tableId) return null
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-0 md:flex-row">
-      {/* Menu */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-lg font-semibold">Italap</h2>
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Keresés a termékek között…"
-            className="h-11 sm:max-w-xs"
-          />
-        </div>
-        {productsLoading ? (
-          <p className="text-muted-foreground">Betöltés…</p>
-        ) : !hasMatches ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Nincs találat</p>
-        ) : (
-          <div className="space-y-6">
-            {(Object.entries(CATEGORY_LABELS) as [ProductCategory, string][])
-              .filter(([cat]) => byCategory[cat]?.length)
-              .map(([cat, label]) => (
-                <div key={cat}>
-                  <h3 className="mb-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
-                    {label}
-                  </h3>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {byCategory[cat]!.map((p) => (
-                      <ProductButton key={p.id} product={p} orderId={orderId} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-          </div>
-        )}
+    <div className="flex h-full min-h-0 flex-col">
+      {/* Top bar — the back button stays reachable without scrolling the cart */}
+      <div className="sticky top-0 z-10 flex shrink-0 items-center gap-3 border-b bg-card px-4 py-2">
+        <Button
+          variant="ghost"
+          className="h-11 shrink-0 px-3"
+          onClick={leaveOrder}
+        >
+          ← Vissza az asztalokhoz
+        </Button>
+        <span className="truncate text-sm font-medium text-muted-foreground">
+          {table != null ? `${table.number}. asztal` : 'Rendelés'}
+        </span>
       </div>
 
-      {/* Cart */}
-      <div className="flex w-full shrink-0 flex-col border-t bg-card md:w-72 md:border-l md:border-t-0">
-        <div className="border-b p-4">
-          <h2 className="font-semibold">
-            Rendelés — {visibleItems.length} tétel
-          </h2>
-          {readyItems.length > 0 && (
-            <p className="mt-1 animate-pulse text-xs font-medium text-green-600 dark:text-green-400">
-              {readyItems.length} tétel elkészült, ki kell hozni!
-            </p>
-          )}
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-4 py-2">
-          {itemsLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Betöltés…</p>
-          ) : visibleItems.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Még nincs tétel
-            </p>
-          ) : (
-            <>
-              <StatusSection label="Elkészült — kihozásra vár" items={readyItems} orderId={orderId} highlight />
-              <StatusSection label="Készítés alatt" items={[...inProgressItems, ...newItems]} orderId={orderId} />
-              <StatusSection label="Kihozva" items={servedItems} orderId={orderId} />
-            </>
-          )}
-        </div>
-
-        <div className="border-t p-4">
-          <div className="mb-1 flex justify-between text-sm font-medium">
-            <span>Összesen</span>
-            <span className="tabular-nums">{formatHuf(totalHuf)}</span>
+      <div className="flex min-h-0 flex-1 flex-col gap-0 md:flex-row">
+        {/* Menu */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-lg font-semibold">Italap</h2>
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Keresés a termékek között…"
+              className="h-11 sm:max-w-xs"
+            />
           </div>
-          {servedItems.length > 0 && (
-            <div className="mb-3 flex justify-between text-xs text-muted-foreground">
-              <span>Kiszolgált tételek</span>
-              <span className="tabular-nums">{formatHuf(servedTotal)}</span>
+          {productsLoading ? (
+            <p className="text-muted-foreground">Betöltés…</p>
+          ) : !hasMatches ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">Nincs találat</p>
+          ) : (
+            <div className="space-y-6">
+              {(Object.entries(CATEGORY_LABELS) as [ProductCategory, string][])
+                .filter(([cat]) => byCategory[cat]?.length)
+                .map(([cat, label]) => (
+                  <div key={cat}>
+                    <h3 className="mb-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+                      {label}
+                    </h3>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {byCategory[cat]!.map((p) => (
+                        <ProductButton
+                          key={p.id}
+                          product={p}
+                          orderId={orderId}
+                          tableId={tableId}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
             </div>
           )}
-          {servedItems.length > 0 && (
-            <Button
-              className="mb-2 h-11 w-full bg-blue-600 hover:bg-blue-700 text-white"
-              onClick={() => setBillingOpen(true)}
-            >
-              Számla kérése
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            className="h-11 w-full text-muted-foreground"
-            onClick={() => navigate(tablesPath)}
-          >
-            ← Vissza az asztalokhoz
-          </Button>
         </div>
 
-        {orderId && tableId && (
-          <BillingDialog
-            open={billingOpen}
-            onOpenChange={setBillingOpen}
-            orderId={orderId}
-            tableId={tableId}
-            servedItems={servedItems}
-            onOrderClosed={() => {
-              setBillingOpen(false)
-              navigate(tablesPath)
-            }}
-          />
-        )}
+        {/* Cart */}
+        <div className="flex w-full shrink-0 flex-col border-t bg-card md:w-72 md:border-l md:border-t-0">
+          <div className="border-b p-4">
+            <h2 className="font-semibold">
+              Rendelés — {visibleItems.length} tétel
+            </h2>
+            {readyItems.length > 0 && (
+              <p className="mt-1 animate-pulse text-xs font-medium text-green-600 dark:text-green-400">
+                {readyItems.length} tétel elkészült, ki kell hozni!
+              </p>
+            )}
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-4 py-2">
+            {itemsLoading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Betöltés…</p>
+            ) : visibleItems.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Még nincs tétel
+              </p>
+            ) : (
+              <>
+                <StatusSection label="Elkészült — kihozásra vár" items={readyItems} orderId={orderId} highlight />
+                <StatusSection label="Készítés alatt" items={[...inProgressItems, ...newItems]} orderId={orderId} />
+                <StatusSection label="Kihozva" items={servedItems} orderId={orderId} />
+              </>
+            )}
+          </div>
+
+          <div className="border-t p-4">
+            <div className="mb-1 flex justify-between text-sm font-medium">
+              <span>Összesen</span>
+              <span className="tabular-nums">{formatHuf(totalHuf)}</span>
+            </div>
+            {servedItems.length > 0 && (
+              <div className="mb-3 flex justify-between text-xs text-muted-foreground">
+                <span>Kiszolgált tételek</span>
+                <span className="tabular-nums">{formatHuf(servedTotal)}</span>
+              </div>
+            )}
+            {servedItems.length > 0 && (
+              <Button
+                className="mb-2 h-11 w-full bg-blue-600 hover:bg-blue-700 text-white"
+                onClick={() => setBillingOpen(true)}
+              >
+                Számla kérése
+              </Button>
+            )}
+          </div>
+
+          {orderId && tableId && (
+            <BillingDialog
+              open={billingOpen}
+              onOpenChange={setBillingOpen}
+              orderId={orderId}
+              tableId={tableId}
+              servedItems={servedItems}
+              onOrderClosed={() => {
+                setBillingOpen(false)
+                navigate(tablesPath)
+              }}
+            />
+          )}
+        </div>
       </div>
     </div>
   )

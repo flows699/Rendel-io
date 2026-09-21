@@ -281,3 +281,21 @@ M1 Alapok → M2 Auth → M3 Adatréteg → M4 createUser CF
 **Nyitva maradt (opcionális):**
 - [ ] React error boundary (ma bármelyik render-hiba fehér képernyő)
 - [ ] Valódi 404 oldal (ma minden ismeretlen URL a role-kezdőlapra dob)
+
+---
+
+## M15 — Védés előtti finomhangolás (2026-09-20)
+
+**Cél:** a saját jegyzetekben maradt öt pont lezárása.
+
+- [x] Vissza gomb a rendelés oldal tetejére (ma csak a kosár alján van, mobilon görgetni kell érte)
+- [x] Bár: tétel visszamozgatása „Folyamatban" → „Új" (rules ág + optimista UI)
+- [x] Issue: a zöld asztal pirosra vált akkor is, ha rendelés nélkül lépnek ki — az asztal csak az első tételnél legyen foglalt
+- [x] Admin Áttekintés: a „Bárpult sor" stat kártya törlése
+- [x] Euróval fizetés: admin által állított árfolyam, a Bill rögzíti a pénznemet / árfolyamot / fizetett összeget
+
+**Közben felderítve:** az integrációs tesztek hitelesítetlen klienssel futottak és a
+functions emulátor más projekt-id alatt szolgált ki — mindkettő javítva, `npm run test:all`
+mostantól végig zöld (127 unit + 67 rules + 24 integrációs).
+
+- [x] Javítva: a pincér „Asztal felszabadítása" gombja rules-ba ütközött (`status` + `reservation` páros írás) — a waiter ág mostantól engedi a foglalás **törlését** (beírását nem)
