@@ -417,3 +417,18 @@ mellett hozzájuk nyúlni a védés előtt nettó kockázat. A dolgozat
 - [x] Sidebar: ikonok (hugeicons), márkajel, felhasználó blokk; saját favicon; `lang="hu"`, cím „Rendel.io"
 - [x] Egységes `PageHeader`, táblázat-stílus, Dashboard ikonos stat-kártyák, kétoszlopos login
 - [x] Tesztek: `src/lib/theme.test.ts`
+
+---
+
+## M19 — Áttekintés bővítése: élő üzemi nézet (2026-09-21)
+
+**Cél:** az admin belépéskor azt lássa, mi igényel most figyelmet.
+
+- [x] `src/features/dashboard/` — egy `useDashboardLive` hook (nyitott rendelések + a mai / legrégebbi nyitott asztal óta létrejött tételek, egyetlen collection-group lekérdezéssel)
+- [x] Pult-sor kártya: új / készül / kész darabszám, legrégebben váró új tétel és kiszolgálásra váró kész tétel kora (küszöb felett kiemelve)
+- [x] Mai foglalások: időrendben, „Következő" és „Késik" jelöléssel
+- [x] Nyitott asztalok táblázat: nyitva töltött idő (2 óra felett kiemelve), tételszám, futó összeg — a korábbi chip-lista helyett
+- [x] Top termékek ma: darabszám és bevétel, arányjelző sávval
+- [x] `useNow` hook (30 mp-es frissítés), `formatMinutes` a `lib/format.ts`-ben
+- [x] `firestore.indexes.json`: `items.createdAt` collection-group field override
+- [x] Tesztek: `src/features/dashboard/dashboard.test.ts`, `formatMinutes` a `format.test.ts`-ben

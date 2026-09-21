@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatHuf } from './format'
+import { formatHuf, formatMinutes } from './format'
 
 describe('formatHuf', () => {
   it('formats zero', () => expect(formatHuf(0)).toBe('0 Ft'))
@@ -29,4 +29,19 @@ describe('formatHuf', () => {
     expect(result).toContain('Ft')
   })
   it('produces a string', () => expect(typeof formatHuf(100)).toBe('string'))
+})
+
+describe('formatMinutes', () => {
+  it('shows plain minutes under an hour', () => {
+    expect(formatMinutes(0)).toBe('0 perc')
+    expect(formatMinutes(59)).toBe('59 perc')
+  })
+  it('switches to hours with zero-padded minutes from 60', () => {
+    expect(formatMinutes(60)).toBe('1 ó 00 p')
+    expect(formatMinutes(125)).toBe('2 ó 05 p')
+  })
+  it('floors fractions and clamps negatives to zero', () => {
+    expect(formatMinutes(12.9)).toBe('12 perc')
+    expect(formatMinutes(-3)).toBe('0 perc')
+  })
 })

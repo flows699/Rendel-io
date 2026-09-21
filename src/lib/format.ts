@@ -9,3 +9,11 @@ export function formatEur(cents: number): string {
     maximumFractionDigits: 2,
   })} €`
 }
+
+/** Formats an elapsed duration: "12 perc" under an hour, "1 ó 05 p" above. */
+export function formatMinutes(minutes: number): string {
+  const total = Math.max(0, Math.floor(minutes))
+  if (total < 60) return `${total} perc`
+  const m = total % 60
+  return `${Math.floor(total / 60)} ó ${String(m).padStart(2, '0')} p`
+}
