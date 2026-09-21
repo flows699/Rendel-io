@@ -18,6 +18,18 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-20 — Editing an ingredient never writes its stock level
+
+**Context**: `saveIngredient` was a whole-document `setDoc`, and `IngredientDialog` filled `currentAmount` from the snapshot read when the dialog opened. An admin who left the dialog open, then saved a renamed ingredient, silently restored the stock to its pre-deduction value — undoing every sale the bartender had completed in between. The hard rule says stock moves only through `completeOrderItem`; this was a last-write-wins path around it, in the same file as `refillIngredient`, which does it correctly with `increment()`.
+
+**Decision**: split the write in two. `createIngredient` is the only path that sets `currentAmount`, and it sets it to zero; `updateIngredient` patches just the hand-edited fields (`name`, `baseUnit`, `lowStockThreshold`) via `updateDoc`. An `IngredientDraft` type makes the omission explicit rather than incidental.
+
+**Alternatives considered**: keeping one function and stripping `currentAmount` inside it — rejected: create and edit genuinely differ (one initialises stock, one must not touch it), and a single function hides that behind a conditional. Blocking `currentAmount` writes in `firestore.rules` — cannot be done yet: the rules cannot tell an admin's legitimate `increment()` refill from a clobber. That lockdown lands when refilling moves into a callable alongside the stock-movement ledger.
+
+**Consequences**: stock now has exactly two client-reachable writers — the refill increment and the Cloud Function — instead of three.
+
+---
+
 ### 2026-09-20 — A waiter may clear a reservation, but never write one
 
 **Context**: `freeTable` writes `{ status: 'free', reservation: null }`, while the waiter rule allowed `hasOnly(['status'])`. Every waiter tap on "🟢 Asztal felszabadítása" was therefore denied by `firestore.rules` — the button could only ever work for an admin. It went unnoticed because the integration tests ran against the emulator unauthenticated, so they never exercised the waiter's rule path. It also made the 2026-05-29 "reservation stays until an admin clears it" limitation worse than documented: the waiter could not free the table at all, not merely leave a stale reservation behind.

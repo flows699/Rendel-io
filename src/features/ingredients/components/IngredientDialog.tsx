@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/select'
 import { db } from '@/lib/firebase/init'
 import type { Ingredient } from '@shared/types/firestore'
-import { saveIngredient } from '../api'
+import { createIngredient, updateIngredient } from '../api'
 
 const schema = z.object({
   name: z.string().min(1, 'Név megadása kötelező').max(100),
@@ -63,14 +63,14 @@ export function IngredientDialog({ ingredient, onClose }: Props) {
   })
 
   async function onSubmit(values: FormValues) {
-    const id = ingredient?.id ?? doc(collection(db, 'ingredients')).id
     try {
-      await saveIngredient({
-        id,
-        active: true,
-        currentAmount: ingredient?.currentAmount ?? 0,
-        ...values,
-      })
+      // Editing patches only the form's own fields; creating is the only path
+      // that may set currentAmount, and it sets it to zero. See api.ts.
+      if (ingredient) {
+        await updateIngredient(ingredient.id, values)
+      } else {
+        await createIngredient(doc(collection(db, 'ingredients')).id, values)
+      }
       onClose()
     } catch {
       toast.error('Hiba az alapanyag mentésekor')
