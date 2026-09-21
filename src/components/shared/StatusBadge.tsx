@@ -18,9 +18,10 @@ const ORDER_ITEM_LABELS: Record<OrderItem['status'], string> = {
 
 const ORDER_ITEM_CLASSES: Record<OrderItem['status'], string> = {
   new: '',
-  in_progress: 'bg-yellow-500 text-white hover:bg-yellow-500',
+  in_progress: 'border-warning/50 bg-warning/15 text-warning-foreground hover:bg-warning/15',
   // Pulses so a finished drink is noticeable without the waiter watching the screen
-  ready: 'animate-pulse bg-green-500 text-white hover:bg-green-500',
+  // Soft, not solid: the solid green is reserved for the "Kihozva" action next to it
+  ready: 'animate-pulse border-success/50 bg-success/15 text-success hover:bg-success/15',
   served: '',
   cancelled: '',
 }
@@ -82,7 +83,7 @@ export function ReadyCountBadge({ count, className }: { count: number; className
   return (
     <span
       className={cn(
-        'flex h-5 min-w-5 animate-pulse items-center justify-center rounded-full bg-success px-1.5 text-[10px] font-bold text-white shadow',
+        'flex h-5 min-w-5 animate-pulse items-center justify-center rounded-full bg-success px-1.5 text-[10px] font-bold text-success-foreground shadow',
         className,
       )}
     >

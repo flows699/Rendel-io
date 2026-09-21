@@ -180,11 +180,11 @@ function BillCard({
             {bill.paid ? paidLabel : formatHuf(bill.totalHuf)}
           </span>
           {bill.paid ? (
-            <Badge className="bg-green-600 text-white hover:bg-green-600">Fizetve ✓</Badge>
+            <Badge className="bg-success text-success-foreground hover:bg-success">Fizetve ✓</Badge>
           ) : (
             <Button
               size="sm"
-              className="h-11 bg-green-600 hover:bg-green-700 text-white"
+              className="h-11 bg-success text-success-foreground hover:bg-success/90"
               disabled={paying}
               onClick={handlePay}
             >

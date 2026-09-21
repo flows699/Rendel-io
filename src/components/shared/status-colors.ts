@@ -14,7 +14,7 @@ export const TABLE_STATUS_LABELS: Record<Table['status'], string> = {
 }
 
 export const TABLE_STATUS_COLORS: Record<Table['status'], string> = {
-  free: 'border-green-500 bg-green-50 text-green-900 dark:bg-green-950/40 dark:text-green-200',
-  occupied: 'border-red-400 bg-red-50 text-red-900 dark:bg-red-950/40 dark:text-red-200',
-  reserved: 'border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200',
+  free: 'border-success/70 bg-success/10 text-success',
+  occupied: 'border-destructive/60 bg-destructive/10 text-destructive',
+  reserved: 'border-warning/70 bg-warning/15 text-warning-foreground',
 }

@@ -48,12 +48,7 @@ function CartItem({
   const canServe = item.status === 'ready'
 
   return (
-    <div
-      className={cn(
-        'flex items-center gap-2 border-b py-2 last:border-0',
-        item.status === 'ready' && 'bg-green-50 dark:bg-green-950/20',
-      )}
-    >
+    <div className="flex items-center gap-2 border-b py-2 last:border-0">
       <div className="flex flex-1 flex-col gap-1">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-sm">{item.productNameSnapshot}</span>
@@ -109,9 +104,11 @@ function CartItem({
       )}
 
       {canServe && (
+        // Visually compact to sit next to the status badge; the ::before layer
+        // keeps the tap target at 44px tall for tablets
         <Button
           size="sm"
-          className="h-11 shrink-0 bg-green-600 hover:bg-green-700 text-white"
+          className="relative h-8 shrink-0 px-3 text-xs bg-success text-success-foreground hover:bg-success/90 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
           onClick={() =>
             serveOrderItem(orderId, item.id).catch(() =>
               toast.error('Hiba a kiszolgálás rögzítésekor'),
@@ -153,8 +150,8 @@ function StatusSection({
 }) {
   if (items.length === 0) return null
   return (
-    <div className={cn('mb-3', highlight && 'rounded-lg border border-green-300 bg-green-50 p-2 dark:border-green-800 dark:bg-green-950/20')}>
-      <p className={cn('mb-1 text-xs font-semibold uppercase tracking-wide', highlight ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground')}>
+    <div className={cn('mb-3', highlight && 'rounded-lg border border-success/40 bg-success/10 p-2')}>
+      <p className={cn('mb-1 text-xs font-semibold uppercase tracking-wide', highlight ? 'text-success' : 'text-muted-foreground')}>
         {label}
       </p>
       {items.map((item) => (
@@ -319,8 +316,8 @@ export function OrderPage() {
               Rendelés — {visibleItems.length} tétel
             </h2>
             {readyItems.length > 0 && (
-              <p className="mt-1 animate-pulse text-xs font-medium text-green-600 dark:text-green-400">
-                {readyItems.length} tétel elkészült, ki kell hozni!
+              <p className="mt-1 animate-pulse text-xs font-medium text-success">
+                {readyItems.length} tétel elkészült, ki kell vinni!
               </p>
             )}
           </div>
@@ -354,7 +351,7 @@ export function OrderPage() {
             )}
             {servedItems.length > 0 && (
               <Button
-                className="mb-2 h-11 w-full bg-blue-600 hover:bg-blue-700 text-white"
+                className="mb-2 h-11 w-full bg-info text-info-foreground hover:bg-info/90"
                 onClick={() => setBillingOpen(true)}
               >
                 Számla kérése

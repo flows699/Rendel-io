@@ -102,14 +102,14 @@ export function KanbanBoard() {
 
   return (
     <div className="grid min-h-[70vh] grid-cols-1 gap-4 p-4 md:h-full md:grid-cols-3">
-      <KanbanColumn title="Új" count={newItems.length} accentClass="text-blue-600">
+      <KanbanColumn title="Új" count={newItems.length} accentClass="text-info">
         <TableGroups items={newItems} onMoveToInProgress={handleMoveToInProgress} />
       </KanbanColumn>
 
       <KanbanColumn
         title="Folyamatban"
         count={inProgressItems.length}
-        accentClass="text-amber-600"
+        accentClass="text-warning"
       >
         <TableGroups
           items={inProgressItems}
@@ -121,7 +121,7 @@ export function KanbanBoard() {
       <KanbanColumn
         title="Kész"
         count={readyItems.length}
-        accentClass="text-green-600"
+        accentClass="text-success"
       >
         <TableGroups items={readyItems} />
       </KanbanColumn>
