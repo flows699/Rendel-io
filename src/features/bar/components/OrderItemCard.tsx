@@ -7,6 +7,7 @@ interface Props {
   onMoveToInProgress?: (item: BarItem) => void
   onMoveBack?: (item: BarItem) => void
   onComplete?: (item: BarItem) => Promise<void>
+  onReverse?: (item: BarItem, target: 'new' | 'cancelled') => void
 }
 
 export function OrderItemCard({
@@ -14,6 +15,7 @@ export function OrderItemCard({
   onMoveToInProgress,
   onMoveBack,
   onComplete,
+  onReverse,
 }: Props) {
   return (
     <div className="rounded-lg border bg-card p-3 shadow-sm">
@@ -57,6 +59,26 @@ export function OrderItemCard({
         >
           ← Vissza az újakhoz
         </Button>
+      )}
+      {onReverse && (
+        <div className="mt-1 flex gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-11 flex-1 text-muted-foreground"
+            onClick={() => onReverse(item, 'new')}
+          >
+            Újrakészítés
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-11 flex-1 text-muted-foreground"
+            onClick={() => onReverse(item, 'cancelled')}
+          >
+            Sztornó
+          </Button>
+        </div>
       )}
     </div>
   )

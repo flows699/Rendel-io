@@ -1,6 +1,13 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ErrorState } from '@/components/shared/ErrorState'
-import { completeOrderItemFn, moveItemToInProgress, moveItemToNew } from '../api'
+import {
+  completeOrderItemFn,
+  moveItemToInProgress,
+  moveItemToNew,
+  reverseOrderItemFn,
+} from '../api'
 import { useBarItems, type BarItem } from '../hooks/useBarItems'
 import { groupByTable } from '../utils'
 import { KanbanColumn } from './KanbanColumn'
@@ -12,11 +19,13 @@ function TableGroups({
   onMoveToInProgress,
   onMoveBack,
   onComplete,
+  onReverse,
 }: {
   items: BarItem[]
   onMoveToInProgress?: (item: BarItem) => void
   onMoveBack?: (item: BarItem) => void
   onComplete?: (item: BarItem) => Promise<void>
+  onReverse?: (item: BarItem, target: 'new' | 'cancelled') => void
 }) {
   return (
     <>
@@ -32,6 +41,7 @@ function TableGroups({
               onMoveToInProgress={onMoveToInProgress}
               onMoveBack={onMoveBack}
               onComplete={onComplete}
+              onReverse={onReverse}
             />
           ))}
         </div>
@@ -50,6 +60,10 @@ export function KanbanBoard() {
     setItemStatusOptimistic,
     clearItemStatusOptimistic,
   } = useBarItems()
+
+  const [reversing, setReversing] = useState<{ item: BarItem; target: 'new' | 'cancelled' } | null>(
+    null,
+  )
 
   async function handleMoveToInProgress(item: BarItem) {
     setItemStatusOptimistic(item.orderId, item.id, 'in_progress')
@@ -94,6 +108,23 @@ export function KanbanBoard() {
     }
   }
 
+  async function handleReverse(item: BarItem, target: 'new' | 'cancelled') {
+    // No optimistic status here, deliberately: useBarItems only subscribes to
+    // new / in_progress / ready, so a 'cancelled' item leaves the result set
+    // entirely and the reconcile effect would never clear the overlay.
+    try {
+      await reverseOrderItemFn({ orderId: item.orderId, itemId: item.id, target })
+      toast.success(
+        target === 'new'
+          ? `${item.productNameSnapshot} visszakerült a sorba, a készlet visszaírva`
+          : `${item.productNameSnapshot} sztornózva, a készlet visszaírva`,
+      )
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Ismeretlen hiba'
+      toast.error(`A visszavezetés nem sikerült: ${message}`)
+    }
+  }
+
   if (error) {
     return (
       <div className="p-4">
@@ -133,8 +164,23 @@ export function KanbanBoard() {
         count={readyItems.length}
         accentClass="text-success"
       >
-        <TableGroups items={readyItems} />
+        <TableGroups items={readyItems} onReverse={(item, target) => setReversing({ item, target })} />
       </KanbanColumn>
+
+      <ConfirmDialog
+        open={reversing !== null}
+        onOpenChange={(open) => { if (!open) setReversing(null) }}
+        title={reversing?.target === 'new' ? 'Újrakészítés' : 'Tétel sztornózása'}
+        description={
+          reversing?.target === 'new'
+            ? `A(z) "${reversing?.item.productNameSnapshot ?? ''}" visszakerül az Új oszlopba, és a hozzá levont alapanyag visszaíródik a készletre. Az újrakészítés ismét levon.`
+            : `A(z) "${reversing?.item.productNameSnapshot ?? ''}" sztornózódik — sosem lesz kiszámlázva —, és a hozzá levont alapanyag visszaíródik a készletre.`
+        }
+        confirmLabel={reversing?.target === 'new' ? 'Újrakészítés' : 'Sztornó'}
+        onConfirm={async () => {
+          if (reversing) await handleReverse(reversing.item, reversing.target)
+        }}
+      />
     </div>
   )
 }

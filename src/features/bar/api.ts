@@ -28,3 +28,22 @@ export const completeOrderItemFn = httpsCallable<
   CompleteOrderItemInput,
   CompleteOrderItemResult
 >(functions, 'completeOrderItem')
+
+interface ReverseOrderItemInput {
+  orderId: string
+  itemId: string
+  /** 'new' puts the card back in the queue for a remake; 'cancelled' writes it off. */
+  target: 'new' | 'cancelled'
+}
+
+/**
+ * Gives back the stock a completed item took. A callable, not an updateDoc:
+ * the amount to return is read from the item's own ledger rows inside the
+ * transaction, which the client SDK cannot do — and a client-reachable
+ * ready → new transition would let an item be completed twice on one
+ * deduction.
+ */
+export const reverseOrderItemFn = httpsCallable<ReverseOrderItemInput, { success: boolean }>(
+  functions,
+  'reverseOrderItem',
+)
