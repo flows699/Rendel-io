@@ -45,10 +45,52 @@ service cloud.firestore {
       allow write: if isRole('admin');
     }
 
-    // /ingredients — admin restocks; decrements go through completeOrderItem (Admin SDK bypasses)
+    // /ingredients — the client never writes currentAmount. Stock moves only
+    // inside a Cloud Function transaction that appends a /stockMovements row
+    // beside it (completeOrderItem, adjustStock, reverseOrderItem), and the
+    // Admin SDK bypasses these rules.
+    //
+    // This block could not be locked down before the ledger existed: rules
+    // cannot tell a legitimate admin increment() from a full-document clobber,
+    // so the only options were "admin writes anything" or "nobody refills".
+    // Moving the refill into adjustStock is what freed this up — the
+    // 2026-09-20 decision promised exactly this, and it is now paid.
     match /ingredients/{id} {
-      allow read:  if isOneOf(['admin', 'bartender']);
-      allow write: if isRole('admin');
+      allow read: if isOneOf(['admin', 'bartender']);
+      // Keys and values both pinned, same style as /bills. An ingredient is
+      // born empty: its opening stock is a 'refill' movement like any other.
+      allow create: if isRole('admin') &&
+                       request.resource.data.keys().hasOnly(
+                         ['name', 'baseUnit', 'currentAmount', 'lowStockThreshold', 'active']) &&
+                       request.resource.data.keys().hasAll(
+                         ['name', 'baseUnit', 'currentAmount', 'lowStockThreshold', 'active']) &&
+                       request.resource.data.currentAmount == 0 &&
+                       request.resource.data.lowStockThreshold is int &&
+                       request.resource.data.lowStockThreshold >= 0 &&
+                       request.resource.data.baseUnit in ['ml', 'g', 'piece'] &&
+                       request.resource.data.active == true;
+      // 'active' is in the list because a soft delete is an update.
+      allow update: if isRole('admin') &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+                         ['name', 'baseUnit', 'lowStockThreshold', 'active']) &&
+                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lowStockThreshold']) ||
+                        (request.resource.data.lowStockThreshold is int &&
+                         request.resource.data.lowStockThreshold >= 0));
+      // Soft delete only: a recipe may still reference this ingredient.
+      allow delete: if false;
+    }
+
+    // /stockMovements — the append-only stock ledger. One row per change to an
+    // ingredient's currentAmount, written in the same transaction as the change
+    // itself, so sum(delta) == currentAmount holds by construction.
+    //
+    // Read is admin-only because the admin ingredient view is the only reader.
+    // The bartender joins the day the bar gets a history screen, not before.
+    match /stockMovements/{id} {
+      allow read:   if isRole('admin');
+      allow create: if false;  // Cloud Functions only
+      allow update: if false;  // append-only, forever
+      allow delete: if false;  // append-only, forever
     }
 
     // collectionGroup('items') queries (used by the bartender/admin Kanban board)
@@ -146,6 +188,13 @@ service cloud.firestore {
           // either direction (a card picked up by mistake goes back in the
           // queue). 'ready' stays out of both sides of this branch — only
           // completeOrderItem may set it, because that is what deducts stock.
+          //
+          // And there is deliberately no branch letting a client move 'ready'
+          // back out, either: that path belongs to reverseOrderItem, which
+          // returns the stock in the same transaction. A rule allowing
+          // ready → new would let the same item be completed twice against a
+          // single deduction — the hole this whole block exists to close.
+          //
           // Admin gets this right for dev/ops override (see DECISIONS.md)
           isOneOf(['bartender', 'admin']) &&
           resource.data.status in ['new', 'in_progress'] &&

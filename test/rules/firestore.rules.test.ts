@@ -215,13 +215,134 @@ describe('/ingredients', () => {
     await assertFails(ctx('waiter').firestore().doc('ingredients/i1').get())
   })
 
-  it('only admin can write ingredients (restock)', async () => {
+  // An ingredient is created empty and filled through adjustStock, which
+  // writes a ledger row beside the balance. This used to be
+  // `allow write: if isRole('admin')` with nothing pinned, so the two deny
+  // cases below were both legal — an admin could mint stock straight from the
+  // devtools console and the ledger would never know.
+  it('admin creates an ingredient at zero stock', async () => {
     await assertSucceeds(
-      ctx('admin').firestore().doc('ingredients/i1').set({ name: 'Rum', currentAmount: 1000 }),
+      ctx('admin').firestore().doc('ingredients/i1').set({
+        name: 'Rum', baseUnit: 'ml', currentAmount: 0, lowStockThreshold: 200, active: true,
+      }),
     )
+  })
+
+  it('admin cannot create an ingredient that already has stock', async () => {
+    await assertFails(
+      ctx('admin').firestore().doc('ingredients/i1').set({
+        name: 'Rum', baseUnit: 'ml', currentAmount: 1000, lowStockThreshold: 200, active: true,
+      }),
+    )
+  })
+
+  it('admin edits the descriptive fields', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('ingredients/i1').set({
+        name: 'Rum', baseUnit: 'ml', currentAmount: 500, lowStockThreshold: 200, active: true,
+      })
+    })
+    await assertSucceeds(
+      ctx('admin').firestore().doc('ingredients/i1').update({
+        name: 'White rum', lowStockThreshold: 300,
+      }),
+    )
+  })
+
+  it('nobody writes currentAmount from the client — the ledger is the only way in', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('ingredients/i1').set({
+        name: 'Rum', baseUnit: 'ml', currentAmount: 500, lowStockThreshold: 200, active: true,
+      })
+    })
+    await assertFails(
+      ctx('admin').firestore().doc('ingredients/i1').update({ currentAmount: 9999 }),
+    )
+  })
+
+  it('a fractional threshold is refused', async () => {
+    await assertFails(
+      ctx('admin').firestore().doc('ingredients/i1').set({
+        name: 'Rum', baseUnit: 'ml', currentAmount: 0, lowStockThreshold: 0.5, active: true,
+      }),
+    )
+  })
+
+  it('soft delete is allowed, hard delete is not', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('ingredients/i1').set({
+        name: 'Rum', baseUnit: 'ml', currentAmount: 500, lowStockThreshold: 200, active: true,
+      })
+    })
+    await assertSucceeds(ctx('admin').firestore().doc('ingredients/i1').update({ active: false }))
+    // A recipe may still reference it; it must not be able to vanish.
+    await assertFails(ctx('admin').firestore().doc('ingredients/i1').delete())
+  })
+
+  it('bartender cannot write ingredients at all', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('ingredients/i1').set({
+        name: 'Rum', baseUnit: 'ml', currentAmount: 500, lowStockThreshold: 200, active: true,
+      })
+    })
     await assertFails(
       ctx('bartender').firestore().doc('ingredients/i1').update({ currentAmount: 500 }),
     )
+    await assertFails(ctx('bartender').firestore().doc('ingredients/i1').update({ name: 'Gin' }))
+  })
+})
+
+// ── /stockMovements ───────────────────────────────────────────────────────────
+
+describe('/stockMovements', () => {
+  const row = {
+    ingredientId: 'i1',
+    delta: -80,
+    balanceAfter: 420,
+    reason: 'sale',
+    userId: 'u1',
+    createdAt: null,
+  }
+
+  async function seedRow() {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('stockMovements/m1').set(row)
+    })
+  }
+
+  it('admin reads the ledger', async () => {
+    await seedRow()
+    await assertSucceeds(ctx('admin').firestore().doc('stockMovements/m1').get())
+  })
+
+  it('bartender cannot read it — the bar has no history view', async () => {
+    await seedRow()
+    await assertFails(ctx('bartender').firestore().doc('stockMovements/m1').get())
+  })
+
+  it('waiter cannot read it', async () => {
+    await seedRow()
+    await assertFails(ctx('waiter').firestore().doc('stockMovements/m1').get())
+  })
+
+  it('anonymous cannot read it', async () => {
+    await seedRow()
+    await assertFails(anon().firestore().doc('stockMovements/m1').get())
+  })
+
+  it('nobody creates a row from the client, not even an admin', async () => {
+    await assertFails(ctx('admin').firestore().doc('stockMovements/m2').set(row))
+    await assertFails(ctx('bartender').firestore().doc('stockMovements/m2').set(row))
+  })
+
+  it('the ledger is append-only: no update', async () => {
+    await seedRow()
+    await assertFails(ctx('admin').firestore().doc('stockMovements/m1').update({ delta: 0 }))
+  })
+
+  it('the ledger is append-only: no delete', async () => {
+    await seedRow()
+    await assertFails(ctx('admin').firestore().doc('stockMovements/m1').delete())
   })
 })
 
