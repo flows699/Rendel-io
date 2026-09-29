@@ -328,7 +328,7 @@ A scope a védésre szűkítve: ami nem hoz jegyet és csak kockázatot ad a zö
 tesztekre, az az **M17 — Jövőbeli továbbfejlesztés** szakaszba került.
 
 - [x] **1.** Szerveroldali korrektség — lásd lent
-- [ ] **2.** `stockMovements` audit trail (a legnagyobb védés-értékű hozzáadás; csak ha a dolgozat szövege már kész)
+- [x] **2.** `stockMovements` audit trail — M21
 - [ ] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), converter-validáció íráskor (saját hard rule), ~~RTL telepítése~~ (kész az M20-ban)
 - [x] **4.** Robusztusság — error boundary, 9 hiányzó `onSnapshot` hibakezelő, 404 oldal — M20
 - [x] **8.** `useAllBills` korlátozása (korlátlan query — valódi hiba) — M20
@@ -502,3 +502,86 @@ eredményez, és egyetlen live lekérdezés se legyen korlátlan.
 **Hátralévő a tervből:** converter írás-validáció (`toFirestore` ma nem parse-ol),
 a `docs/TESTING.md`-ben megnevezett 3 komponensteszt, és a `stockMovements` főkönyv.
 Részletek: `~/.claude/plans/drifting-waddling-snail.md`
+
+---
+
+## M21 — `stockMovements` főkönyv (2026-09-29)
+
+**Cél:** egy készletváltozás = egy főkönyvi sor, ugyanabban a tranzakcióban, hogy
+`sum(delta) == currentAmount` minden alapanyagra igaz legyen — és hogy az
+`/ingredients` rules végre lezárható legyen.
+
+Kiindulás: a készlet **öt** ponton mozdulhatott, és egyik sem hagyott nyomot
+(`completeOrderItem` `increment`-tel, `refillIngredient` **kliensről**,
+`createIngredient`, a seed, és bármelyik admin közvetlenül a nem pinelt rules-on át).
+
+### Séma és alapok
+- [x] Integer készlet: `currentAmount`, `lowStockThreshold`, `RecipeIngredient.amount`
+      → `z.number().int()`. Kodifikáció, nem migráció — a `convertToBaseUnit` már
+      minden ágon kerekített. Az `IngredientDialog` resolvere is kapott `.int()`-et
+- [x] `StockMovementSchema` + `StockMovementReasonSchema` (`sale`, `refill`,
+      `correction`, `waste`, `reversal`); `balanceAfter` a főkönyvben, hogy join
+      nélkül önellenőrző legyen; **nincs** `ingredientNameSnapshot` (indoklás a DECISIONS-ben)
+- [x] `shared/lib/stock.ts` — `checkAdjustment`, `isReasonConsistent`,
+      `ADMIN_ADJUST_REASONS` (a callable Zod-inputjának **és** a UI `Select`-jének közös forrása)
+- [x] `stockMovementConverter` (kliensen csak olvasásra)
+- [x] `onIngredientUpdate` **törölve** a két séma-mezővel együtt — a `lowStockFlag`-et
+      senki nem olvasta, a főkönyvvel együtt pedig minden mozgásra tüzelt volna
+
+### Írás-utak
+- [x] `completeOrderItem`: `FieldValue.increment` helyett számított `balanceAfter` +
+      `tx.create` a főkönyvi sorra, ugyanabban az iterációban. Recept nélküli termék
+      **nulla** sort ír (tesztelve, hogy senki ne „javítsa" nulla-deltásra)
+- [x] `adjustStock` callable (admin only) — előjeles delta, indok, megjegyzés,
+      józansági korlátok, tranzakción belüli újraolvasás. A kliensoldali
+      `refillIngredient` **törölve**
+- [x] `reverseOrderItem` callable — „Újrakészítés" / „Sztornó". A visszaadandó
+      mennyiséget a **főkönyvből** olvassa, nem a receptből számolja újra:
+      korrektség + ingyen idempotencia + a „query tranzakción belül" **harmadik** példánya
+- [x] `IngredientsPage`: a fire-and-forget feltöltés await-elve, toasttal, pending
+      állapottal; hiba esetén a beírt érték megmarad. Új `StockAdjustDialog`
+      (Feltöltés / Korrekció / Selejt + megjegyzés), új „Előzmény" gomb
+- [x] Kanban Kész oszlop: Újrakészítés / Sztornó `ConfirmDialog` mögött, optimista
+      státusz **nélkül** (a `useBarItems` szűrője kiejtené a `cancelled`-et)
+- [x] Ráadás: `completeOrderItem` és `settleBill` már nem adja vissza a nyers
+      `parsed.error.message`-et (a `functions/CLAUDE.md` saját szabálya tiltja)
+
+### Lezárás és olvasás
+- [x] `firestore.rules`: `/ingredients` create kulcsra és értékre pinelve
+      (`currentAmount == 0`), update a négy leíró mezőre, delete tiltva;
+      új `/stockMovements` blokk (admin olvas, create/update/delete `if false`)
+- [x] Komment a rules-ba a **szándékosan hiányzó** `ready → new` ágról
+- [x] `firestore.indexes.json`: `stockMovements` (`ingredientId`, `createdAt DESC`)
+- [x] `useStockMovements` (`limit(50)`) + `StockHistoryDialog` — időpont, előjeles
+      mozgás, ok, egyenleg, ki, megjegyzés; lábjegyzet a főkönyv kezdetéről
+- [x] Seed: nyitó `refill` alapanyagonként, `sale` sorok a befejezett tételekre,
+      egy `waste` és egy `correction` megjegyzéssel, egy sztornózott Negroni
+      `sale`/`reversal` párral. Az alapanyag-doc a **futó végegyenleggel** íródik.
+      Emulátoron ellenőrizve: 15 alapanyag, 38 mozgás, `sum(delta) === currentAmount`
+
+### Tesztek
+- [x] `src/lib/stock.test.ts` — 14 eset
+- [x] Rules: új `/stockMovements` blokk (7) + az `/ingredients` blokk átírva (7).
+      **Módszer:** a deny teszteket előbb, a **mai** rules ellen — ott mind a négy
+      elhasalt, ez a bizonyíték, hogy a rés valódi. Utána a szigorítás → zöld
+- [x] `completeOrderItem.test.ts` +3 (köztük az atomicitás-teszt: elutasított eladás
+      után nulla sor és változatlan készlet), új `adjustStock.test.ts` (14) és
+      `reverseOrderItem.test.ts` (10)
+- [x] Egy meglévő rules teszt tervezetten átírva: a „restock" eset azt állította,
+      hogy egy nem nulla készletű create **sikerül** — az az állítás magát a hibát állította
+
+### Dokumentáció
+- [x] 6 bejegyzés a `DECISIONS.md`-be, `/stockMovements` szakasz a `FIRESTORE_SCHEMA.md`-ben,
+      a `SECURITY.md` invariáns-listája háromról négyre, mindkét `CLAUDE.md` frissítve
+      (a gyökér §5 első kemény szabálya hamissá vált volna)
+
+**Állapot:** `npm run test:all` zöld — **179 unit** (volt 165) + **91 rules** (volt 78)
++ **88 integrációs** (volt 61). `npm run lint` 0 warning, `npm run build` hibátlan.
+
+**Deploy kell:** `firestore:indexes` (a `stockMovements` index) és `firestore:rules` —
+**de a rules csak a frontend deployjával együtt**, különben az élesben futó régi
+bundle `refillIngredient`-je permission-denied-be fut.
+
+**Hátralévő:** converter írás-validáció (`toFirestore` ma nem parse-ol) és a
+`docs/TESTING.md`-ben megnevezett 3 komponensteszt (a régi terv D blokkja),
+majd az M13 smoke test éles projekten.
