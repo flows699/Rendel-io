@@ -45,7 +45,7 @@ async function signInAs(role: 'admin' | 'bartender' | 'waiter') {
 
 async function clearEmulatorData() {
   const batch = adminFirestore().batch()
-  const cols = ['orders', 'ingredients', 'recipes', 'products']
+  const cols = ['orders', 'ingredients', 'recipes', 'products', 'stockMovements']
   for (const col of cols) {
     const snap = await adminFirestore().collection(col).get()
     snap.docs.forEach((d) => batch.delete(d.ref))
@@ -302,5 +302,68 @@ describe('completeOrderItem', () => {
 
     const rumSnap = await adminFirestore().doc('ingredients/rum').get()
     expect(rumSnap.data()?.currentAmount).toBeGreaterThanOrEqual(0)
+  })
+
+  // ── the ledger ─────────────────────────────────────────────────────────────
+
+  async function movements() {
+    const snap = await adminFirestore().collection('stockMovements').get()
+    return snap.docs.map((d) => d.data())
+  }
+
+  it('a sale appends exactly one ledger row, with the balance it wrote', async () => {
+    await seedHappyPath()
+    await signInAs('bartender')
+
+    await callFn({ orderId: 'o1', itemId: 'item1' })
+
+    const rows = await movements()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      ingredientId: 'rum',
+      delta: -80,        // 40ml x 2
+      balanceAfter: 120, // 200 - 80, and the ingredient doc agrees
+      reason: 'sale',
+      orderId: 'o1',
+      orderItemId: 'item1',
+      userId: 'test-bartender',
+    })
+    expect(rows[0]?.['createdAt']).toBeTruthy()
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(rows[0]?.['balanceAfter'])
+  })
+
+  // Nothing moved, so there is no movement. A zero-delta row would be a lie
+  // that also breaks sum(delta) == currentAmount as a meaningful check.
+  it('a product without a recipe appends no ledger row at all', async () => {
+    await adminFirestore().doc('orders/o1').set({
+      tableId: 't1', waiterId: 'w1', status: 'open', createdAt: null, updatedAt: null,
+    })
+    await adminFirestore().doc('orders/o1/items/item1').set({
+      productId: 'bottled-beer', productNameSnapshot: 'Palackos sör',
+      priceHufSnapshot: 800, quantity: 1, status: 'new', createdAt: null,
+    })
+    await signInAs('bartender')
+
+    await callFn({ orderId: 'o1', itemId: 'item1' })
+
+    expect(await movements()).toHaveLength(0)
+  })
+
+  // The atomicity test: the ledger and the balance are written in one
+  // transaction, so a refusal must leave neither behind.
+  it('a refused sale leaves no ledger row and no change to the stock', async () => {
+    await seedHappyPath()
+    await adminFirestore().doc('ingredients/rum').update({ currentAmount: 30 })
+    await signInAs('bartender')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/failed-precondition',
+    })
+
+    expect(await movements()).toHaveLength(0)
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(30)
   })
 })

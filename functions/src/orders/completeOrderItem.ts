@@ -17,12 +17,14 @@ export const completeOrderItem = onCall(async (request) => {
 
   const parsed = Input.safeParse(request.data)
   if (!parsed.success) {
-    throw new HttpsError('invalid-argument', parsed.error.message)
+    logger.warn('completeOrderItem: invalid input', { issues: parsed.error.issues })
+    throw new HttpsError('invalid-argument', 'Érvénytelen adat')
   }
   const { orderId, itemId } = parsed.data
   const completedBy = caller.uid
 
   const firestore = admin.firestore()
+  const movements = firestore.collection('stockMovements')
 
   try {
     await firestore.runTransaction(async (tx) => {
@@ -58,7 +60,8 @@ export const completeOrderItem = onCall(async (request) => {
 
       if (!recipeSnap.exists) {
         // A product without a recipe is not stock-tracked (bottled beer, soft
-        // drinks): completing it is legitimate and deducts nothing. Logged
+        // drinks): completing it is legitimate and deducts nothing — and writes
+        // *no* ledger row, not a zero-delta one, since nothing moved. Logged
         // rather than silent, so a genuinely missing recipe is findable
         // instead of quietly draining nothing. See DECISIONS.md (2026-09-21).
         logger.info('completeOrderItem: product has no recipe, no stock deducted', {
@@ -93,7 +96,12 @@ export const completeOrderItem = onCall(async (request) => {
           if (ingredient.currentAmount < needed) {
             insufficient.push(ingredient.name)
           }
-          return { ref: ingredientRefs[idx]!, needed }
+          return {
+            ref: ingredientRefs[idx]!,
+            ingredientId: recipeIngredient.ingredientId,
+            needed,
+            balanceAfter: ingredient.currentAmount - needed,
+          }
         })
 
         if (insufficient.length > 0) {
@@ -102,8 +110,29 @@ export const completeOrderItem = onCall(async (request) => {
           })
         }
 
-        for (const { ref, needed } of deductions) {
-          tx.update(ref, { currentAmount: FieldValue.increment(-needed) })
+        // The new balance is computed and written, not incremented. increment()
+        // is the right tool when you write a field you did *not* read, because
+        // the server applies the transform at commit time — but this document is
+        // already in the transaction's read set (the sufficiency check and the
+        // parse both need it), so the transform buys no concurrency at all, and
+        // it withholds the one thing the ledger needs: the resulting balance.
+        //
+        // The stock write and its ledger row are in the same iteration on
+        // purpose: they must be visually inseparable. tx.create, not tx.set —
+        // creating over an existing document throws, which states the
+        // append-only intent at the call itself.
+        for (const { ref, ingredientId, needed, balanceAfter } of deductions) {
+          tx.update(ref, { currentAmount: balanceAfter })
+          tx.create(movements.doc(), {
+            ingredientId,
+            delta: -needed,
+            balanceAfter,
+            reason: 'sale',
+            orderId,
+            orderItemId: itemId,
+            userId: completedBy,
+            createdAt: FieldValue.serverTimestamp(),
+          })
         }
       }
 

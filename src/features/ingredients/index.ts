@@ -1,4 +1,5 @@
 export { useIngredients } from './hooks/useIngredients'
-export { createIngredient, updateIngredient, softDeleteIngredient, refillIngredient } from './api'
-export type { IngredientDraft } from './api'
+export { createIngredient, updateIngredient, softDeleteIngredient, adjustStockFn } from './api'
+export type { IngredientDraft, AdjustStockParams } from './api'
 export { IngredientDialog } from './components/IngredientDialog'
+export { StockAdjustDialog } from './components/StockAdjustDialog'

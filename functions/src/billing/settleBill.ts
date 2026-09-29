@@ -46,7 +46,8 @@ export const settleBill = onCall(async (request) => {
 
   const parsed = SettleBillInput.safeParse(request.data)
   if (!parsed.success) {
-    throw new HttpsError('invalid-argument', parsed.error.message)
+    logger.warn('settleBill: invalid input', { issues: parsed.error.issues })
+    throw new HttpsError('invalid-argument', 'Érvénytelen adat')
   }
   const { billId, tipHuf, currency, paidAmountMinor, eurRateHuf } = parsed.data
 

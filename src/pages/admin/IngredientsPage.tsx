@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -6,7 +7,13 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/shared/ErrorState'
-import { IngredientDialog, refillIngredient, softDeleteIngredient, useIngredients } from '@/features/ingredients'
+import {
+  IngredientDialog,
+  StockAdjustDialog,
+  adjustStockFn,
+  softDeleteIngredient,
+  useIngredients,
+} from '@/features/ingredients'
 import type { Ingredient } from '@shared/types/firestore'
 
 const UNIT_LABELS: Record<Ingredient['baseUnit'], string> = {
@@ -39,14 +46,30 @@ export function IngredientsPage() {
   const { ingredients, loading, error } = useIngredients()
   const [dialogIngredient, setDialogIngredient] = useState<Ingredient | null | undefined>(undefined)
   const [refillAmounts, setRefillAmounts] = useState<Record<string, string>>({})
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [adjustIngredient, setAdjustIngredient] = useState<Ingredient | null>(null)
   const [deletingIngredient, setDeletingIngredient] = useState<Ingredient | null>(null)
 
-  function handleRefill(id: string) {
-    const raw = refillAmounts[id]
+  async function handleRefill(ing: Ingredient) {
+    const raw = refillAmounts[ing.id]
     const amount = Number(raw)
-    if (!raw || isNaN(amount) || amount <= 0) return
-    void refillIngredient(id, amount)
-    setRefillAmounts((prev) => ({ ...prev, [id]: '' }))
+    if (!raw || !Number.isInteger(amount) || amount <= 0) {
+      toast.error('Adj meg egy nullánál nagyobb egész számot')
+      return
+    }
+    setPendingId(ing.id)
+    try {
+      const res = await adjustStockFn({ ingredientId: ing.id, delta: amount, reason: 'refill' })
+      toast.success(`${ing.name}: ${res.data.balanceAfter} ${UNIT_LABELS[ing.baseUnit]}`)
+      // Cleared only on success — on failure the typed amount is the one thing
+      // the admin would have to retype.
+      setRefillAmounts((prev) => ({ ...prev, [ing.id]: '' }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Ismeretlen hiba'
+      toast.error(`A feltöltés nem sikerült: ${message}`)
+    } finally {
+      setPendingId(null)
+    }
   }
 
   return (
@@ -115,8 +138,10 @@ export function IngredientsPage() {
                           <Input
                             type="number"
                             min={1}
+                            step={1}
                             placeholder="Mennyiség"
                             value={refillAmounts[ing.id] ?? ''}
+                            disabled={pendingId === ing.id}
                             onChange={(e) =>
                               setRefillAmounts((prev) => ({ ...prev, [ing.id]: e.target.value }))
                             }
@@ -125,14 +150,22 @@ export function IngredientsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleRefill(ing.id)}
+                            disabled={pendingId === ing.id}
+                            onClick={() => void handleRefill(ing)}
                           >
-                            Feltölt
+                            {pendingId === ing.id ? 'Feltöltés…' : 'Feltölt'}
                           </Button>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAdjustIngredient(ing)}
+                          >
+                            Korrekció
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -156,6 +189,13 @@ export function IngredientsPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {adjustIngredient && (
+        <StockAdjustDialog
+          ingredient={adjustIngredient}
+          onClose={() => setAdjustIngredient(null)}
+        />
       )}
 
       {dialogIngredient !== undefined && (
