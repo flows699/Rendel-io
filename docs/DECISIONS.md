@@ -6,6 +6,42 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-29 — Revenue is booked by `paidAt`, and every bill query is bounded
+
+**Context**: `useAllBills` was a live subscription to the entire `bills` collection with
+no `limit` and no date filter, mounted on **both** admin pages. Every dashboard load
+streamed the venue's whole history to compute one day's revenue, and the answer to
+"does it scale?" was "no". Worse, the aggregation keyed on `createdAt`, so a bill
+opened at 23:30 and settled at 00:15 was booked to the **previous** day — a bar closing
+after midnight would misreport revenue every single night.
+
+**Decision**: split the hook by what the two consumers actually need.
+`useOpenBills()` queries `paid == false`, which is bounded by how many tables are open
+right now and needs no limit. `useRecentPaidBills(sinceMs)` queries
+`paid == true && paidAt >= since`, ordered by `paidAt` descending, with
+`limit(500)`. The dashboard asks for seven days (what its chart shows); the bills page
+asks for a window that follows its period toggle (30 days / 26 weeks / 12 months) and
+says so in its header. `aggregateBillsByPeriod` and the revenue chart now bucket on
+`paidAt`, and a paid bill whose `paidAt` has not landed yet is **skipped** rather than
+booked to the wrong period.
+
+**Alternatives considered**:
+- *Keep one hook, add `limit(500)`*: rejected — the two pages want different windows,
+  and a shared limit would silently truncate whichever one needed more.
+- *`paidAt ?? createdAt` as the bucket key*: rejected — it reintroduces the exact
+  off-by-one-day error for any row missing `paidAt`, which is the bug being fixed.
+  `paidAt` is optional in the schema only so pre-multi-currency bills still parse.
+- *Server-side aggregation (a callable or a scheduled rollup doc)*: rejected as out of
+  scope — it is a reporting feature, not hardening, and belongs with the reports page.
+
+**Consequences**: three new `bills` composite indexes — `(orderId, createdAt)`,
+`(paid, createdAt DESC)`, `(paid, paidAt DESC)` — which **must be deployed**, because
+the emulator serves missing composite indexes silently and no test will catch it. The
+bills page no longer shows the all-time total; it shows the selected window, which is
+what a bounded query can honestly report.
+
+---
+
 ### 2026-09-20 — A 'new' order item's editable surface is two fields, checked twice
 
 **Context**: the `items` update rule let a waiter/admin write *anything* on an item still in `new` status — the branch checked only the old and new `status`, with no `affectedKeys()` restriction, unlike every other branch in the same rule. `completeOrderItem` then multiplied the recipe amount by `item.quantity` without re-validating it. A waiter could set `quantity: -100` from the console; the bartender's next "Kész" tap computed `needed = amount * -100`, sailed through `currentAmount < needed` (false for a negative number), and ran `increment(+100 * amount)` — **minting ingredients out of nothing**. A fractional quantity, or re-pointing `productId` at an expensive recipe while keeping the cheap `priceHufSnapshot`, exploited the same gap.

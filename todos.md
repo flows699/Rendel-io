@@ -279,8 +279,8 @@ M1 Alapok → M2 Auth → M3 Adatréteg → M4 createUser CF
 - [x] `npm run lint` 0 warning
 
 **Nyitva maradt (opcionális):**
-- [ ] React error boundary (ma bármelyik render-hiba fehér képernyő)
-- [ ] Valódi 404 oldal (ma minden ismeretlen URL a role-kezdőlapra dob)
+- [x] React error boundary (ma bármelyik render-hiba fehér képernyő) — M20
+- [x] Valódi 404 oldal (ma minden ismeretlen URL a role-kezdőlapra dob) — M20
 
 ---
 
@@ -329,9 +329,9 @@ tesztekre, az az **M17 — Jövőbeli továbbfejlesztés** szakaszba került.
 
 - [x] **1.** Szerveroldali korrektség — lásd lent
 - [ ] **2.** `stockMovements` audit trail (a legnagyobb védés-értékű hozzáadás; csak ha a dolgozat szövege már kész)
-- [ ] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), converter-validáció íráskor (saját hard rule), RTL telepítése
-- [ ] **4.** Robusztusság — error boundary, 9 hiányzó `onSnapshot` hibakezelő, 404 oldal
-- [ ] **8.** `useAllBills` korlátozása (korlátlan query — valódi hiba)
+- [ ] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), converter-validáció íráskor (saját hard rule), ~~RTL telepítése~~ (kész az M20-ban)
+- [x] **4.** Robusztusság — error boundary, 9 hiányzó `onSnapshot` hibakezelő, 404 oldal — M20
+- [x] **8.** `useAllBills` korlátozása (korlátlan query — valódi hiba) — M20
 
 **Vonal a védés előtt:** M13 smoke test → error boundary → `onSnapshot`
 hibakezelők → `useAllBills` limit. Utána **kódfagyasztás**, és a dolgozat
@@ -432,3 +432,73 @@ mellett hozzájuk nyúlni a védés előtt nettó kockázat. A dolgozat
 - [x] `useNow` hook (30 mp-es frissítés), `formatMinutes` a `lib/format.ts`-ben
 - [x] `firestore.indexes.json`: `items.createdAt` collection-group field override
 - [x] Tesztek: `src/features/dashboard/dashboard.test.ts`, `formatMinutes` a `format.test.ts`-ben
+
+---
+
+## M20 — Demó-biztonság és korlátozott lekérdezések (2026-09-29)
+
+**Cél:** ne legyen olyan hiba, ami fehér képernyőt vagy örök „Betöltés…"-t
+eredményez, és egyetlen live lekérdezés se legyen korlátlan.
+
+### RTL-infrastruktúra
+
+- [x] `jsdom` + `@testing-library/react` / `user-event` / `jest-dom` / `dom` telepítve
+      (`--legacy-peer-deps` kell: a `@firebase/rules-unit-testing@5` `firebase@^12`-t kér,
+      a projekt `firebase@11.10`-en van — **pre-existing konfliktus**, nem az RTL hozta)
+- [x] `vite.config.ts`: `environment: 'jsdom'`, `setupFiles: ['./src/test-setup.ts']`
+- [x] `src/test-setup.ts` — `jest-dom/vitest` + `afterEach(cleanup)`
+- [x] A 10 meglévő logikai teszt jsdom alatt is zöld
+
+### Fehér képernyő / örök spinner
+
+- [x] `src/components/shared/ErrorBoundary.tsx` — `getDerivedStateFromError` +
+      `componentDidCatch`; a `main.tsx`-ben `ThemeProvider > ErrorBoundary > AuthProvider`
+      (témázott fallback, de az auth-hibát is elkapja). A „Kezdőlap" sima `<a>`, mert
+      a boundary a router **fölött** van
+- [x] `src/pages/NotFoundPage.tsx` + `App.tsx` catch-all a `Navigate to="/"` helyett;
+      a három area-router (`AdminArea`, `BarArea`, `PincerArea`) is kapott catch-allt
+- [x] `src/components/shared/AppSplash.tsx` — `RequireRole` és `RoleRedirect` `return null`
+      helyett splash-t ad (eddig hidegindításkor fehér villanás)
+
+### Hook-konszolidáció + hibakezelés
+
+- [x] `useFirestoreCollection` / `useFirestoreDoc` elfogad `null` query-t / ref-et
+      (`{ data: [], loading: false }`, feliratkozás nélkül) — ez kellett a paraméteres hookokhoz
+- [x] 8 kézzel írt hook átírva a generikusra: `useTables`, `useProducts`, `useIngredients`,
+      `useRecipes`, `useRecipe`, `useOrderItems`, `useActiveOrder`, `useBills`.
+      Mind `error`-t is ad vissza; a `src/CLAUDE.md` „Data fetching" szabálya így valóra vált
+- [x] `useSettings` már nem nyeli el az `error`-t
+- [x] `useBarItems` és `useDashboardLive`: `error` state, és a `loading` hiba esetén is átfordul
+      (a `useDashboardLive`-nál a második feliratkozás guardja miatt **mindkét** flag)
+- [x] `useReadyItemsByTable` szándékosan marad `console.error`-nál — csak badge-eket díszít,
+      nem birtokol képernyőt; a komment ezt kimondja
+- [x] `src/components/shared/ErrorState.tsx` bekötve: `ProductsPage`, `IngredientsPage`,
+      `BillsPage`, `DashboardPage`, `KanbanBoard`, `FloorPlan`, `OrderPage` (×2),
+      `RecipeEditor`, `UserList`
+
+### Korlátozott lekérdezések és a könyvelési hiba
+
+- [x] `useAllBills` **törölve**, helyette `useOpenBills()` (`paid == false`, természetesen kicsi)
+      és `useRecentPaidBills(sinceMs)` (`paid == true` + `paidAt >=` + `limit(500)`)
+- [x] `BillsPage` időszak-korlátos ablakkal kérdez (nap → 30 nap, hét → 26 hét, hónap → 12 hónap);
+      a fejléc szövege is ezt mondja. A `sinceMs` napkezdetre kerekítve stabil a feliratkozás
+      (a `Date.now()` `useMemo`-ban lint-hiba: `react-hooks/purity`)
+- [x] `aggregateBillsByPeriod` és a `RevenueChartCard` **`paidAt` szerint** könyvel, nem
+      `createdAt` szerint — egy tegnap nyitott, ma fizetett számla eddig tegnapra könyvelődött
+- [x] `useBills` `orderBy('createdAt','asc')`-ot kapott: a „1. számla / 2. számla" címkék eddig
+      doc-id sorrendet követtek és bontás közben átszámozódhattak
+- [x] `firestore.indexes.json`: 3 új `bills` composite index — `(orderId, createdAt)`,
+      `(paid, createdAt DESC)`, `(paid, paidAt DESC)`. **Deploy kell**, az emulátor nem szól értük
+
+### Tesztek
+
+- [x] `ErrorBoundary.test.tsx` (4 eset) és `NotFoundPage.test.tsx` — az első két `.test.tsx`
+- [x] `billing.test.ts` aggregációs esetei átírva `paidAt`-ra, + új eset:
+      „tegnap nyitott, ma fizetett → mai bevétel"
+
+**Állapot:** `npm run test:all` zöld — **165 unit** (volt 159) + 78 rules + 61 integrációs.
+`npm run lint` 0 warning, `npm run build` hibátlan.
+
+**Hátralévő a tervből:** converter írás-validáció (`toFirestore` ma nem parse-ol),
+a `docs/TESTING.md`-ben megnevezett 3 komponensteszt, és a `stockMovements` főkönyv.
+Részletek: `~/.claude/plans/drifting-waddling-snail.md`

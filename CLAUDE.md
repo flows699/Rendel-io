@@ -20,7 +20,7 @@ This is a thesis project. **Architecture decisions must be defensible**, not jus
 
 | Layer | Choice |
 |---|---|
-| Frontend | React 18 + Vite + TypeScript (`strict: true`) |
+| Frontend | React 19 + Vite + TypeScript (`strict: true`) |
 | Styling | Tailwind CSS + shadcn/ui (components copied into `src/components/ui/`) |
 | Routing | React Router v6 (role-guarded) |
 | Forms | React Hook Form + Zod (schemas shared with Cloud Functions) |
