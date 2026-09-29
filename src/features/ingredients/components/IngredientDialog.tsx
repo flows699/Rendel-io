@@ -33,8 +33,11 @@ import { createIngredient, updateIngredient } from '../api'
 const schema = z.object({
   name: z.string().min(1, 'Név megadása kötelező').max(100),
   baseUnit: z.enum(['ml', 'g', 'piece']),
+  // Integer, like the stock level itself: a fractional threshold would be
+  // rejected by the rules with an opaque permission error instead of this message.
   lowStockThreshold: z.coerce
     .number({ error: 'Érvényes számot adj meg' })
+    .int('Csak egész szám')
     .nonnegative('Nem lehet negatív'),
 })
 
@@ -131,7 +134,7 @@ export function IngredientDialog({ ingredient, onClose }: Props) {
                 <FormItem>
                   <FormLabel>Minimális készletszint</FormLabel>
                   <FormControl>
-                    <Input type="number" min={0} placeholder="pl. 500" {...field} />
+                    <Input type="number" min={0} step={1} placeholder="pl. 500" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

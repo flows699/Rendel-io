@@ -14,6 +14,7 @@ import {
   ProductSchema,
   RecipeSchema,
   SettingsSchema,
+  StockMovementSchema,
   TableSchema,
   UserSchema,
   type Bill,
@@ -23,6 +24,7 @@ import {
   type Product,
   type Recipe,
   type Settings,
+  type StockMovement,
   type Table,
   type User,
 } from '@shared/types/firestore'
@@ -53,3 +55,6 @@ export const orderConverter = makeConverter<Order>(OrderSchema)
 export const orderItemConverter = makeConverter<OrderItem>(OrderItemSchema)
 export const billConverter = makeConverter<Bill>(BillSchema)
 export const settingsConverter = makeConverter<Settings>(SettingsSchema)
+// Read-only on the client: the ledger is append-only and written by Cloud
+// Functions alone, which firestore.rules enforces.
+export const stockMovementConverter = makeConverter<StockMovement>(StockMovementSchema)

@@ -85,19 +85,16 @@ One recipe per product (1:1). **Use `productId` as the `recipeId`** for direct l
 {
   name: string;                   // "Fehér rum", "Lime", "Cukor", ...
   baseUnit: 'ml' | 'g' | 'piece';
-  currentAmount: number;          // always in baseUnit
-  lowStockThreshold: number;      // alert when currentAmount < this
+  currentAmount: number;          // INTEGER, always in baseUnit
+  lowStockThreshold: number;      // INTEGER; alert when currentAmount < this
   active: boolean;
-  lowStockFlag?: boolean;         // written by onIngredientUpdate on threshold crossing
-  lowStockFlagUpdatedAt?: Timestamp;
 }
 ```
 
-**On `lowStockFlag`**: the `onIngredientUpdate` trigger maintains it, but the UI
-derives low stock straight from `currentAmount < lowStockThreshold` — a live
-`onSnapshot` read is already up to date, so the flag is an audit trail of *when*
-the threshold was crossed, not the thing the red badge reads. Both fields are in
-the Zod schema so the typed converter doesn't silently strip them.
+**`currentAmount` is never written on its own.** Every change to it happens
+inside a Cloud Function transaction that also appends a `/stockMovements` row,
+and `firestore.rules` denies the client every path that could touch it. See
+that collection below, and `docs/DECISIONS.md`.
 
 ---
 

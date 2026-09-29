@@ -76,20 +76,48 @@ export const IngredientSchema = z.object({
   id: z.string(),
   name: z.string(),
   baseUnit: z.enum(['ml', 'g', 'piece']),
-  currentAmount: z.number().nonnegative(),
-  lowStockThreshold: z.number().nonnegative(),
+  // Integer, always in baseUnit. The ledger invariant sum(delta) == currentAmount
+  // would only hold approximately over floats, which is worthless as an audit.
+  currentAmount: z.number().int().nonnegative(),
+  lowStockThreshold: z.number().int().nonnegative(),
   active: z.boolean(),
-  // Written by the onIngredientUpdate trigger when the threshold is crossed.
-  // The UI derives low stock from currentAmount/lowStockThreshold directly;
-  // these exist so a reader through the converter doesn't silently drop them.
-  lowStockFlag: z.boolean().optional(),
-  lowStockFlagUpdatedAt: TimestampSchema.nullable().optional(),
 })
 export type Ingredient = z.infer<typeof IngredientSchema>
 
+export const StockMovementReasonSchema = z.enum([
+  'sale',
+  'refill',
+  'correction',
+  'waste',
+  'reversal',
+])
+export type StockMovementReason = z.infer<typeof StockMovementReasonSchema>
+
+// /stockMovements — append-only ledger. Every write to Ingredient.currentAmount
+// happens in a transaction that also appends one of these rows, so the stock
+// level is reconstructible: sum(delta) == currentAmount for every ingredient.
+export const StockMovementSchema = z.object({
+  id: z.string(),
+  ingredientId: z.string().min(1),
+  /** Signed, in the ingredient's baseUnit. Negative = left the stock. Never 0. */
+  delta: z.number().int(),
+  /** currentAmount after this movement — the ledger self-checks without a join. */
+  balanceAfter: z.number().int().nonnegative(),
+  reason: StockMovementReasonSchema,
+  // Both or neither: an item lives at orders/{orderId}/items/{itemId}, so an
+  // itemId on its own is an unresolvable reference.
+  orderId: z.string().optional(),
+  orderItemId: z.string().optional(),
+  userId: z.string(),
+  /** The admin's reason in words, for 'correction' and 'waste'. */
+  note: z.string().max(200).optional(),
+  createdAt: TimestampSchema.nullable(),
+})
+export type StockMovement = z.infer<typeof StockMovementSchema>
+
 export const RecipeIngredientSchema = z.object({
   ingredientId: z.string(),
-  amount: z.number().positive(),
+  amount: z.number().int().positive(),
 })
 export type RecipeIngredient = z.infer<typeof RecipeIngredientSchema>
 

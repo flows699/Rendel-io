@@ -14,7 +14,6 @@
 | `openOrder` | callable | `src/orders/openOrder.ts` | Return the table's open order, creating one only if there is none |
 | `completeOrderItem` | callable | `src/orders/completeOrderItem.ts` | Atomic: deduct stock per recipe + mark item ready |
 | `settleBill` | callable | `src/billing/settleBill.ts` | Settle a bill; close the order and free the table when it was the last |
-| `onIngredientUpdate` | Firestore trigger | `src/ingredients/onIngredientUpdate.ts` | Set `lowStockFlag` when crossing `lowStockThreshold` |
 
 The three in the root `CLAUDE.md` are the architecturally load-bearing ones; the
 four user-management callables exist because *every* Auth-account mutation needs

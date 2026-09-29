@@ -119,7 +119,6 @@ callables) is in `functions/CLAUDE.md`.
 | `settleBill` | callable | Settle a bill; close the order and free the table when it was the last |
 | `openOrder` | callable | Return the table's open order, creating one only if there is none |
 | `createUser` | callable | Admin-only: create Auth user, set role claim, create `/users` doc |
-| `onIngredientUpdate` | Firestore trigger | Low-stock notification when crossing threshold (non-critical) |
 
 All sensitive writes go through these. Client-side `runTransaction` is fine for multi-document ops whose correctness does not depend on a **query** (e.g., bill splitting). When it does — `settleBill`, `openOrder` — it must be a function: the client Firestore SDK cannot run a query inside a transaction, the Admin SDK can.
 
