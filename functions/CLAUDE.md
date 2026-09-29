@@ -14,16 +14,19 @@
 | `openOrder` | callable | `src/orders/openOrder.ts` | Return the table's open order, creating one only if there is none |
 | `completeOrderItem` | callable | `src/orders/completeOrderItem.ts` | Atomic: deduct stock per recipe + mark item ready |
 | `settleBill` | callable | `src/billing/settleBill.ts` | Settle a bill; close the order and free the table when it was the last |
+| `reverseOrderItem` | callable | `src/orders/reverseOrderItem.ts` | Return a completed item's stock (remake or write-off), read from its own ledger rows |
+| `adjustStock` | callable | `src/ingredients/adjustStock.ts` | Admin-only: the one manual stock write — refill / correction / waste, with its ledger row |
 
 The three in the root `CLAUDE.md` are the architecturally load-bearing ones; the
 four user-management callables exist because *every* Auth-account mutation needs
 the Admin SDK, for the same reason `createUser` does.
 
-`openOrder` and `settleBill` exist for a different reason: **the client
-Firestore SDK cannot run a query inside a transaction, and the Admin SDK can.**
-Both decisions — "does this table already have an open order?" and "is every
-other bill of this order paid?" — are queries whose answer must be read inside
-the transaction that acts on it. See `docs/DECISIONS.md` (2026-09-21).
+`openOrder`, `settleBill` and `reverseOrderItem` exist for a different reason:
+**the client Firestore SDK cannot run a query inside a transaction, and the
+Admin SDK can.** All three decisions — "does this table already have an open
+order?", "is every other bill of this order paid?" and "what exactly did this
+item take from stock?" — are queries whose answer must be read inside the
+transaction that acts on it. See `docs/DECISIONS.md` (2026-09-21, 2026-09-29).
 
 All exports go through `src/index.ts`.
 
@@ -35,20 +38,26 @@ All exports go through `src/index.ts`.
 - **Never return a Zod error to the client.** Its issue list names fields and leaks the schema; log it and throw a plain Hungarian `HttpsError`.
 - **Role checks come from the claim**, not Firestore: use `requireRole(request, [...])` from `src/auth.ts`. Throw `unauthenticated` / `permission-denied` accordingly.
 - **Take authority first, grant it last.** A user mutation touches three systems (Auth profile, role claim, `/users` doc) and can fail in between. Order the writes so a partial failure leaves the user with *less* access than intended, never more — and compensate (`createUser` deletes the account it could not finish; `updateUser` restores the previous claim).
-- **Stock deduction is the only place `currentAmount` is decremented.** Happens inside a Firestore transaction inside `completeOrderItem`.
+- **Every `currentAmount` write happens in a transaction that also appends a `/stockMovements` row.** Exactly three functions do it: `completeOrderItem`, `adjustStock`, `reverseOrderItem`. One without the other breaks `sum(delta) == currentAmount`, which is the whole point of the ledger.
+- **No `FieldValue.increment` on stock.** These transactions already read the ingredient, so the transform buys no concurrency and withholds the resulting balance the ledger needs. Compute `balanceAfter` and write it.
 - **Timestamps**: `admin.firestore.FieldValue.serverTimestamp()` — never `new Date()`.
 - **Money**: always integer HUF. No floats.
 
 ## Error handling pattern
 
 ```ts
+import * as logger from 'firebase-functions/logger'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { requireRole } from '../auth'
 
 export const someCallable = onCall(async (request) => {
   const caller = requireRole(request, ['admin'])   // throws unauthenticated / permission-denied
   const parsed = SomeInput.safeParse(request.data)
-  if (!parsed.success) throw new HttpsError('invalid-argument', parsed.error.message)
+  // Never the Zod message: its issue list names fields and leaks the schema.
+  if (!parsed.success) {
+    logger.warn('someCallable: invalid input', { issues: parsed.error.issues })
+    throw new HttpsError('invalid-argument', 'Érvénytelen adat')
+  }
   // ...
 })
 ```

@@ -66,6 +66,7 @@ UI is Hungarian, code is English. Always use these mappings:
 | Recept / Receptúra | `Recipe` | product → ingredients mapping |
 | Alapanyag | `Ingredient` | raw stock item |
 | Készlet | `currentAmount` | stock quantity |
+| Készletmozgás | `StockMovement` | one row of the append-only stock ledger |
 | Rendelés | `Order` | session at a table |
 | Tétel | `OrderItem` | one line in an order |
 | Számla | `Bill` | closed invoice |
@@ -80,12 +81,13 @@ When the user says "rendelés", clarify whether they mean `Order` (the session) 
 These apply in **every** part of the codebase. Violations are bugs, not stylistic issues.
 
 ### Architecture
-- **Stock deduction happens ONLY inside `completeOrderItem` Cloud Function.** No client code may decrement `Ingredient.currentAmount`. Violating this breaks the security model.
+- **Stock moves ONLY inside a Cloud Function transaction that also appends a `/stockMovements` row.** Exactly three functions do it: `completeOrderItem` (sale), `adjustStock` (refill / correction / waste) and `reverseOrderItem` (remake or write-off). `firestore.rules` denies the client every path that touches `currentAmount`, so `sum(delta) == currentAmount` holds by construction. No `FieldValue.increment` on stock — the ledger needs the resulting balance.
 - **Role authority is the Firebase Auth custom claim**, not a Firestore field. The `users.role` field is for display; security rules check `request.auth.token.role`.
 - **User creation happens ONLY via the `createUser` Cloud Function.** Client-side `createUserWithEmailAndPassword` would log the admin into the new user's account.
 
 ### Data
 - **Money is always integer HUF.** Field name suffix: `Huf` (e.g., `priceHuf`, `totalHuf`). No floats.
+- **Stock amounts are integers in the ingredient's `baseUnit`.** Same reason as integer HUF: the ledger invariant is only exact over integers.
 - **Recipe amounts are stored in the ingredient's `baseUnit`** (`ml`, `g`, or `piece`). UI converts cl/dl to ml before saving.
 - **Snapshot price and name on `OrderItem` at order time.** Product price changes never affect existing orders.
 - **All Firestore writes go through typed converters** with Zod parsing. Never `setDoc(ref, raw)`.
@@ -115,12 +117,14 @@ callables) is in `functions/CLAUDE.md`.
 
 | Function | Type | Purpose |
 |---|---|---|
-| `completeOrderItem` | callable | Atomically deduct stock per recipe + mark item ready |
+| `completeOrderItem` | callable | Atomically deduct stock per recipe + append the ledger rows + mark item ready |
+| `adjustStock` | callable | Admin-only: the one manual stock write (refill / correction / waste), with its ledger row |
+| `reverseOrderItem` | callable | Give back a completed item's stock (remake or write-off), from its own ledger rows |
 | `settleBill` | callable | Settle a bill; close the order and free the table when it was the last |
 | `openOrder` | callable | Return the table's open order, creating one only if there is none |
 | `createUser` | callable | Admin-only: create Auth user, set role claim, create `/users` doc |
 
-All sensitive writes go through these. Client-side `runTransaction` is fine for multi-document ops whose correctness does not depend on a **query** (e.g., bill splitting). When it does — `settleBill`, `openOrder` — it must be a function: the client Firestore SDK cannot run a query inside a transaction, the Admin SDK can.
+All sensitive writes go through these. Client-side `runTransaction` is fine for multi-document ops whose correctness does not depend on a **query** (e.g., bill splitting). When it does — `settleBill`, `openOrder`, `reverseOrderItem` — it must be a function: the client Firestore SDK cannot run a query inside a transaction, the Admin SDK can.
 
 ---
 

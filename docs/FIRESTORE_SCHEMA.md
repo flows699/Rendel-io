@@ -98,6 +98,53 @@ that collection below, and `docs/DECISIONS.md`.
 
 ---
 
+## `/stockMovements/{movementId}`
+
+```ts
+{
+  ingredientId: string;
+  delta: number;            // INTEGER, signed, in the ingredient's baseUnit. Never 0
+  balanceAfter: number;     // INTEGER — currentAmount after this movement
+  reason: 'sale' | 'refill' | 'correction' | 'waste' | 'reversal';
+  orderId?: string;         // together with orderItemId, or neither
+  orderItemId?: string;
+  userId: string;           // uid of whoever caused it
+  note?: string;            // max 200 chars; the admin's words on a correction or waste
+  createdAt: Timestamp;
+}
+```
+
+**The stock ledger. Append-only: `create`, `update` and `delete` are all
+denied to every client**, and only the Admin SDK writes it. Readable by admin
+(the ingredient history dialog is the only reader).
+
+**Invariant: `sum(delta) == currentAmount` for every ingredient**, counting
+from the ledger's first row. It holds because a stock write and its row are
+made in the same transaction — never one without the other. `balanceAfter` is
+stored as well so the ledger self-checks without joining to the ingredient.
+
+Who writes which reason:
+
+| `reason` | Written by | Sign |
+|---|---|---|
+| `sale` | `completeOrderItem` | negative |
+| `refill` | `adjustStock` | positive |
+| `correction` | `adjustStock` | either |
+| `waste` | `adjustStock` | negative |
+| `reversal` | `reverseOrderItem` | opposite of the `sale` row it negates |
+
+A product with no recipe is not stock-tracked and writes **no** row — not a
+zero-delta one. `reverseOrderItem` reads the item's own `sale` rows rather
+than recomputing the recipe, so a recipe edited in between cannot corrupt the
+ledger; see `docs/DECISIONS.md`.
+
+There is deliberately no `ingredientNameSnapshot`. Unlike `priceHufSnapshot`,
+a rename does not change what the guest paid — it relabels the same physical
+stock — and an ingredient can only be soft-deleted, so the name always
+resolves.
+
+---
+
 ## `/orders/{orderId}` + subcollection `/orders/{orderId}/items/{itemId}`
 
 Split into header + items subcollection so individual items can be updated reactively and queried via `collectionGroup`.
@@ -188,6 +235,8 @@ Declare in `firestore.indexes.json`:
 
 - `orders` where `tableId == X` and `status == 'open'` *(the active-order lookup)*
 - `collectionGroup('items')` where `status in [...]` orderBy `createdAt asc` *(bartender's queue — oldest first)*
+- `stockMovements` where `ingredientId == X` orderBy `createdAt desc` *(the ingredient history dialog)*
+- three on `bills`: `(orderId, createdAt)`, `(paid, createdAt desc)` and `(paid, paidAt desc)`
 - plus a `fieldOverrides` entry making `items.status` single-field indexable at collection-group scope
 
 Only indexes an actual query uses are declared. Two speculative ones

@@ -6,6 +6,179 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-09-29 — Stock moves only with a ledger row beside it
+
+**Context**: stock could change from five places and none of them left a trace —
+the sale in `completeOrderItem` (`increment(-needed)`), a client-side
+`refillIngredient` (`increment(+n)`, no transaction), the zero on create, the
+seed, and any admin writing `/ingredients` directly, which the rules allowed
+with nothing pinned. A week later "why is there 300 ml of rum?" had no answer.
+The only clue, `completedBy`/`completedAt` on the item, is destroyed by a bill
+split, which copies items onto fresh documents.
+
+**Decision**: a new append-only `/stockMovements` collection. Every write to
+`Ingredient.currentAmount` happens inside a transaction that also appends
+exactly one row: signed `delta` in the base unit, `balanceAfter`, a `reason`
+from five values, the order context where there is one, the causing `userId`,
+and an optional `note`. Three functions may do it — `completeOrderItem`,
+`adjustStock`, `reverseOrderItem` — and `firestore.rules` denies the client
+every path that could touch the field. The invariant
+`sum(delta) == currentAmount` therefore holds by construction, not by
+convention.
+
+**Alternatives considered**:
+- *An `onDocumentUpdated` trigger deriving the row from before/after*: rejected
+  — it cannot be atomic with the write it observes (a crash between them leaves
+  a balance with no row), and it has no access to the uid of whoever caused the
+  change, which is most of the value.
+- *A bounded history array on the ingredient document*: rejected — it grows
+  against the 1 MiB limit, and every read of the stock *level* would then pay
+  for the history.
+- *A reporting query over orders instead of a ledger*: rejected — it can only
+  ever explain sales, and refills, waste and corrections are exactly the
+  movements nobody can otherwise account for.
+
+**Consequences**: `/ingredients` could finally be locked down (below), and the
+history dialog answers "where did it go" per ingredient. The ledger records only
+from its introduction; the dialog says so, otherwise the missing prehistory
+looks like a bug.
+
+---
+
+### 2026-09-29 — Stock is an integer in the base unit
+
+**Context**: `currentAmount`, `lowStockThreshold` and `RecipeIngredient.amount`
+were plain `z.number()`.
+
+**Decision**: all three become `.int()`. This is codification rather than a
+migration — `convertToBaseUnit` already `Math.round()`s on every branch, and
+the seed and every fixture were integers. What forced the question was the
+ledger: `sum(delta) == currentAmount` is only *exact* over integers, and an
+invariant that holds approximately is worthless as an audit. Same argument as
+integer HUF; ml, g and piece are the smallest units the venue measures in.
+
+**Alternatives considered**: *scaled fixed point (tenths of a ml)*: rejected —
+nothing in a bar measures below 1 ml / 1 g / 1 piece, and the conversion helper
+already rounded there anyway.
+
+**Consequences**: the ingredient form gained a matching `.int()` rule, so a
+fractional threshold produces a Hungarian message instead of the opaque
+permission error the stricter rules would otherwise return.
+
+---
+
+### 2026-09-29 — The balance is computed and written, not incremented
+
+**Context**: `completeOrderItem` deducted with `FieldValue.increment(-needed)`.
+
+**Decision**: compute `balanceAfter` and `tx.update(ref, { currentAmount:
+balanceAfter })`. `increment()` is the right tool when you write a field you did
+*not* read, because the server applies the transform at commit time. Here the
+transaction must read the ingredient anyway — the sufficiency check and the Zod
+parse both need it — so the document is in the read set either way, and two
+concurrent completions collide and retry exactly as before. The transform bought
+**zero** concurrency and withheld the one value the ledger requires: the
+resulting balance. The row is written with `tx.create`, not `tx.set`, so writing
+over an existing row throws; append-only is stated at the call site.
+
+**Consequences**: a product with no recipe writes *no* row rather than a
+zero-delta one, and a test pins that so nobody "fixes" it later.
+
+---
+
+### 2026-09-29 — The refill moves from the client into `adjustStock`, and `/ingredients` closes
+
+**Context**: `refillIngredient` was a client `updateDoc` with `increment()`,
+fired with `void` from the ingredients page — no transaction, no server
+validation, no toast, no trace. And `/ingredients` was `allow write: if
+isRole('admin')` with neither keys nor values pinned.
+
+**Decision**: an admin-only `adjustStock` callable with a signed delta, a reason
+(`refill` / `correction` / `waste`), an optional note and sanity limits, writing
+the balance and its ledger row in one transaction. With that in place the rules
+close: create is pinned to five keys with `currentAmount == 0`, update to the
+four descriptive fields, delete is denied outright.
+
+**This pays a promise.** The 2026-09-20 entry ("Editing an ingredient never
+writes its stock level") said the lock-down "comes when the refill moves into a
+callable next to the ledger". It could not happen earlier because rules cannot
+distinguish an admin's legitimate `increment()` from a full-document clobber —
+the only choices were "an admin writes anything" or "nobody refills".
+
+**Method note**: the four deny tests were written first and run against the old
+rules, where all four failed — the writes went through. That run is the evidence
+the hole was real rather than theoretical. One existing test asserted that
+`admin.set({ name: 'Rum', currentAmount: 1000 })` *succeeds*; on a non-existent
+document that is a create with non-zero stock, so the assertion was asserting
+the bug, and it was rewritten rather than worked around.
+
+**Consequences**: admin-only, because whoever can top stock up can also make
+their own shortfall disappear. A `StockAdjustDialog` exposes correction and
+waste, which had no UI at all; it takes an unsigned amount and derives the sign
+from the reason, since asking a user to type a minus sign is how you get a
+refill of −500.
+
+---
+
+### 2026-09-29 — A reversal returns exactly what the sale took
+
+**Context**: a glass breaks after the item was marked ready. There was no way
+back: the stock was gone, and the only recovery was an admin refilling by hand
+with nothing recording why. (This is the 1.6 item carried over from M16.)
+
+**Decision**: `reverseOrderItem` moves the item to `new` (remake) or `cancelled`
+(write-off) and gives the stock back — but **the amount comes from the ledger,
+not from the recipe**. Inside the transaction it queries the item's own
+`stockMovements` and negates the `sale` rows.
+
+Three reasons: a recipe edited between the completion and the reversal would
+make a recomputation return the wrong amount and break the ledger silently;
+the same query finds an existing `reversal` row, so idempotence comes free
+without a flag field on the item; and it is the **third** instance of the
+argument this project already makes — the client SDK cannot query inside a
+transaction, the Admin SDK can. `openOrder` and `settleBill` exist for the same
+reason, and three instances argue a principle much better than two.
+
+**Alternatives considered**:
+- *Recompute from the recipe*: rejected for the correctness reason above; there
+  is a test that edits the recipe between the two calls.
+- *A `reversed: true` flag on the item for idempotence*: rejected as redundant —
+  the ledger already answers it.
+- *A rules branch allowing a client `ready → new`*: rejected outright. It would
+  reopen the stock hole: the same item could be completed twice against one
+  deduction. The absence is documented in `firestore.rules` so it reads as
+  deliberate.
+
+**Consequences**: a billed item cannot be reversed (the same invariant the rules
+and `BILL_TOTAL_MISMATCH` protect — a bill's total must not drift from its
+documents), nor can a `served` one. The ingredient level is re-read rather than
+taken from the sale row's `balanceAfter`, which is historical.
+
+---
+
+### 2026-09-29 — `onIngredientUpdate` deleted rather than turned into a notification
+
+**Context**: the trigger maintained `lowStockFlag` / `lowStockFlagUpdatedAt`,
+which nothing reads — the dashboard derives low stock live from
+`currentAmount < lowStockThreshold`, and an `onSnapshot` read is already current.
+
+**Decision**: delete the trigger, the two schema fields and their documentation.
+With a ledger it is not merely useless but actively worse: it would fire on
+every stock movement, write back to the document it just observed, and maintain
+a second definition of "low" that can drift from the one the UI shows.
+
+Its one surviving purpose — *when* the threshold was crossed — is now answered by
+the movement row whose `balanceAfter` first fell below it.
+
+**Alternatives considered**: *turn it into a real notification*: that needs a
+`/notifications` collection and a dashboard reader, which is a feature, not
+hardening. It belongs in M17 alongside the reports page.
+
+**Consequences**: safe on existing data — `z.object` strips the unknown keys off
+any document that still carries them.
+
+---
+
 ### 2026-09-29 — Revenue is booked by `paidAt`, and every bill query is bounded
 
 **Context**: `useAllBills` was a live subscription to the entire `bills` collection with
