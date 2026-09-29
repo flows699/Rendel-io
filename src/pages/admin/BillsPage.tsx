@@ -2,9 +2,17 @@ import { useMemo, useState } from 'react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { aggregateBillsByPeriod, calcTotalTips, useAllBills } from '@/features/billing'
+import {
+  aggregateBillsByPeriod,
+  calcTotalTips,
+  useOpenBills,
+  useRecentPaidBills,
+} from '@/features/billing'
 import type { BillPeriod } from '@/features/billing'
+import { startOfDay } from '@/features/dashboard'
 import { useTables } from '@/features/tables'
+import { useNow } from '@/hooks/useNow'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { formatEur, formatHuf } from '@/lib/format'
 
 type Filter = 'all' | 'paid' | 'open'
@@ -21,13 +29,40 @@ const PERIOD_LABELS: Record<BillPeriod, string> = {
   month: 'Hónap',
 }
 
+// How far back the paid-bill subscription reaches per period. The query is
+// bounded on purpose: the page used to stream the entire bills collection.
+const PERIOD_DAYS: Record<BillPeriod, number> = {
+  day: 30,
+  week: 26 * 7,
+  month: 365,
+}
+
+const PERIOD_WINDOW_LABELS: Record<BillPeriod, string> = {
+  day: 'az utolsó 30 nap',
+  week: 'az utolsó 26 hét',
+  month: 'az utolsó 12 hónap',
+}
+
 export function BillsPage() {
-  const { bills, loading: billsLoading } = useAllBills()
-  const { tables, loading: tablesLoading } = useTables()
   const [filter, setFilter] = useState<Filter>('all')
   const [period, setPeriod] = useState<BillPeriod>('day')
 
-  const loading = billsLoading || tablesLoading
+  // Floored to the day boundary so the value — and therefore the subscription —
+  // is stable within a day, and rolls over on its own at midnight.
+  const dayStartMs = startOfDay(useNow()).getTime()
+  const sinceMs = useMemo(
+    () => dayStartMs - (PERIOD_DAYS[period] - 1) * 24 * 60 * 60 * 1000,
+    [dayStartMs, period],
+  )
+  const { bills: paidBills, loading: paidLoading, error: paidError } = useRecentPaidBills(sinceMs)
+  const { bills: openBills, loading: openLoading, error: openError } = useOpenBills()
+  const { tables, loading: tablesLoading, error: tablesError } = useTables()
+
+  const loading = paidLoading || openLoading || tablesLoading
+  const error = paidError ?? openError ?? tablesError
+
+  // Open bills are shown whatever their age; paid ones only inside the window.
+  const bills = useMemo(() => [...openBills, ...paidBills], [openBills, paidBills])
 
   // Build a quick lookup: tableId → table number
   const tableNumberById = new Map(tables.map((t) => [t.id, t.number]))
@@ -38,10 +73,8 @@ export function BillsPage() {
     return true
   })
 
-  const totalRevenue = bills
-    .filter((b) => b.paid)
-    .reduce((sum, b) => sum + b.totalHuf, 0)
-  const totalTips = calcTotalTips(bills)
+  const totalRevenue = paidBills.reduce((sum, b) => sum + b.totalHuf, 0)
+  const totalTips = calcTotalTips(paidBills)
 
   const summaries = useMemo(() => aggregateBillsByPeriod(bills, period), [bills, period])
 
@@ -52,7 +85,7 @@ export function BillsPage() {
         description={
           loading ? 'Bevétel és borravaló időszakonként.' : (
             <>
-              Összes bevétel (fizetett):{' '}
+              Bevétel ({PERIOD_WINDOW_LABELS[period]}):{' '}
               <span className="font-semibold text-foreground tabular-nums">
                 {formatHuf(totalRevenue)}
               </span>
@@ -107,7 +140,9 @@ export function BillsPage() {
           </div>
         </div>
 
-        {loading ? (
+        {error ? (
+          <ErrorState message="A számlák nem tölthetők be." error={error} />
+        ) : loading ? (
           <div className="space-y-2">
             {Array.from({ length: 3 }).map((_, i) => (
               <Skeleton key={i} className="h-10 w-full" />
@@ -157,7 +192,7 @@ export function BillsPage() {
           Részletes számlák
         </h2>
 
-        {loading ? (
+        {error ? null : loading ? (
           <div className="space-y-2">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-12 w-full" />

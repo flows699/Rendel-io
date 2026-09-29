@@ -204,14 +204,17 @@ export function periodLabel(date: Date, period: BillPeriod): string {
 
 /**
  * Groups paid bills by the given period and returns summaries sorted newest-first.
- * Bills with `createdAt == null` (pending serverTimestamp) are skipped.
+ *
+ * Buckets by `paidAt`, not `createdAt`: a bill opened yesterday and settled today
+ * is today's revenue. Bills whose `paidAt` has not landed yet (pending
+ * serverTimestamp) are skipped rather than booked to the wrong period.
  */
 export function aggregateBillsByPeriod(bills: Bill[], period: BillPeriod): PeriodSummary[] {
   const map = new Map<string, PeriodSummary>()
 
   for (const bill of bills) {
-    if (!bill.paid || bill.createdAt == null) continue
-    const date = bill.createdAt.toDate()
+    if (!bill.paid || bill.paidAt == null) continue
+    const date = bill.paidAt.toDate()
     const key = periodKey(date, period)
     const existing = map.get(key)
     if (existing) {

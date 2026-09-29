@@ -1,29 +1,24 @@
-import { collection, onSnapshot, query, where } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { collection, orderBy, query, where } from 'firebase/firestore'
+import { useMemo } from 'react'
+import { useFirestoreCollection } from '@/hooks/useFirestoreCollection'
 import { billConverter } from '@/lib/firebase/converters'
 import { db } from '@/lib/firebase/init'
-import type { Bill } from '@shared/types/firestore'
 
 export function useBills(orderId: string | null) {
-  const [bills, setBills] = useState<Bill[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!orderId) {
-      setBills([])
-      setLoading(false)
-      return
-    }
-    const q = query(
-      collection(db, 'bills').withConverter(billConverter),
-      where('orderId', '==', orderId),
-    )
-    const unsub = onSnapshot(q, (snap) => {
-      setBills(snap.docs.map((d) => d.data()))
-      setLoading(false)
-    })
-    return unsub
-  }, [orderId])
-
-  return { bills, loading }
+  // Ordered by createdAt so the "1. számla / 2. számla" labels in BillingDialog
+  // follow creation order; without it they followed doc-id order and could
+  // renumber themselves mid-split.
+  const billsQuery = useMemo(
+    () =>
+      orderId
+        ? query(
+            collection(db, 'bills').withConverter(billConverter),
+            where('orderId', '==', orderId),
+            orderBy('createdAt', 'asc'),
+          )
+        : null,
+    [orderId],
+  )
+  const { data: bills, loading, error } = useFirestoreCollection(billsQuery)
+  return { bills, loading, error }
 }

@@ -311,8 +311,9 @@ describe('periodKey – month', () => {
 
 // ----- aggregateBillsByPeriod -----
 
+/** `date` is when the bill was SETTLED — aggregation buckets by paidAt. */
 function paidBill(id: string, date: Date, totalHuf: number, tipHuf = 0): Bill {
-  return makeBill({ id, paid: true, totalHuf, tipHuf, createdAt: ts(date) })
+  return makeBill({ id, paid: true, totalHuf, tipHuf, createdAt: ts(date), paidAt: ts(date) })
 }
 
 describe('aggregateBillsByPeriod', () => {
@@ -328,12 +329,30 @@ describe('aggregateBillsByPeriod', () => {
     expect(result).toHaveLength(1)
     expect(result[0]!.totalHuf).toBe(1000)
   })
-  it('skips bills with null createdAt', () => {
+  it('skips paid bills whose paidAt has not landed yet', () => {
     const bills = [
       paidBill('p1', new Date(2026, 4, 29), 1000),
-      makeBill({ id: 'n1', paid: true, totalHuf: 500, createdAt: null }),
+      // serverTimestamp() still pending: booking it by createdAt would put the
+      // revenue in the wrong period, so it is skipped instead.
+      makeBill({ id: 'n1', paid: true, totalHuf: 500, createdAt: ts(new Date(2026, 4, 29)), paidAt: null }),
     ]
     expect(aggregateBillsByPeriod(bills, 'day')).toHaveLength(1)
+  })
+
+  it('books a bill opened yesterday and settled today to today', () => {
+    const bills = [
+      makeBill({
+        id: 'overnight',
+        paid: true,
+        totalHuf: 4000,
+        createdAt: ts(new Date(2026, 4, 28, 23, 30)),
+        paidAt: ts(new Date(2026, 4, 29, 0, 15)),
+      }),
+    ]
+    const result = aggregateBillsByPeriod(bills, 'day')
+    expect(result).toHaveLength(1)
+    expect(result[0]!.key).toBe('2026-05-29')
+    expect(result[0]!.totalHuf).toBe(4000)
   })
   it('merges bills from the same day', () => {
     const bills = [
@@ -400,7 +419,13 @@ describe('aggregateBillsByPeriod', () => {
   it('treats bills without tipHuf as 0 in aggregation', () => {
     const bills = [
       paidBill('a', new Date(2026, 4, 29), 1000, 100),
-      makeBill({ id: 'b', paid: true, totalHuf: 500, createdAt: ts(new Date(2026, 4, 29)) }),
+      makeBill({
+        id: 'b',
+        paid: true,
+        totalHuf: 500,
+        createdAt: ts(new Date(2026, 4, 29)),
+        paidAt: ts(new Date(2026, 4, 29)),
+      }),
     ]
     const result = aggregateBillsByPeriod(bills, 'day')
     expect(result[0]!.tipHuf).toBe(100)

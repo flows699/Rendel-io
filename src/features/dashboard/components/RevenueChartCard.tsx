@@ -21,13 +21,13 @@ function buildLast7Days(): { key: string; shortLabel: string; isToday: boolean }
   return result.reverse()
 }
 
-/** `paidBills` must all have a createdAt. */
+/** `paidBills` must all have a paidAt — revenue is booked when the bill was settled. */
 export function RevenueChartCard({ paidBills, loading }: { paidBills: Bill[]; loading: boolean }) {
   const last7Days = useMemo(() => buildLast7Days(), [])
   const revenueByDay = useMemo(() => {
     const map = new Map<string, number>()
     for (const bill of paidBills) {
-      const key = periodKey(bill.createdAt!.toDate(), 'day')
+      const key = periodKey(bill.paidAt!.toDate(), 'day')
       map.set(key, (map.get(key) ?? 0) + bill.totalHuf)
     }
     return map

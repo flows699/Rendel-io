@@ -2,7 +2,8 @@ export { BillingDialog } from './components/BillingDialog'
 export { createBill, releaseBill, settleBill } from './api'
 export type { BillLineSelection, BillPayment } from './api'
 export { useBills } from './hooks/useBills'
-export { useAllBills } from './hooks/useAllBills'
+export { useOpenBills } from './hooks/useOpenBills'
+export { useRecentPaidBills, PAID_BILLS_LIMIT } from './hooks/useRecentPaidBills'
 export {
   aggregateBillsByPeriod,
   calcSelectionTotal,

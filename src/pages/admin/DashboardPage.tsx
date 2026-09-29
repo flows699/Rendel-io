@@ -7,7 +7,7 @@ import {
   Wallet01Icon,
 } from '@hugeicons/core-free-icons'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { useAllBills, periodKey } from '@/features/billing'
+import { periodKey, useOpenBills, useRecentPaidBills } from '@/features/billing'
 import {
   BarQueueCard,
   buildOpenTables,
@@ -26,6 +26,7 @@ import {
 import { useIngredients } from '@/features/ingredients'
 import { useTables } from '@/features/tables'
 import { useNow } from '@/hooks/useNow'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { formatHuf } from '@/lib/format'
 
 export function DashboardPage() {
@@ -33,10 +34,19 @@ export function DashboardPage() {
   const now = useNow()
   const dayStartMs = startOfDay(now).getTime()
 
-  const { tables, loading: tablesLoading } = useTables()
-  const { ingredients, loading: ingredientsLoading } = useIngredients()
-  const { bills, loading: billsLoading } = useAllBills()
-  const { orders, items, loading: liveLoading } = useDashboardLive(dayStartMs)
+  const { tables, loading: tablesLoading, error: tablesError } = useTables()
+  const { ingredients, loading: ingredientsLoading, error: ingredientsError } = useIngredients()
+  // Seven days back: enough for the revenue chart, and bounded instead of the
+  // whole bills collection. Open bills come from their own, naturally small query.
+  const chartSinceMs = dayStartMs - 6 * 24 * 60 * 60 * 1000
+  const { bills: paidBills, loading: paidLoading, error: paidError } = useRecentPaidBills(chartSinceMs)
+  const { bills: openBills, loading: openLoading, error: openError } = useOpenBills()
+  const { orders, items, loading: liveLoading, error: liveError } = useDashboardLive(dayStartMs)
+
+  // Any one failed subscription leaves the whole overview misleading — a stat
+  // card reading 0 Ft is worse than an honest error.
+  const billsLoading = paidLoading || openLoading
+  const error = tablesError ?? ingredientsError ?? paidError ?? openError ?? liveError
 
   const occupiedCount = tables.filter((t) => t.status === 'occupied').length
   const lowStockIngredients = ingredients.filter(
@@ -45,22 +55,15 @@ export function DashboardPage() {
 
   const todayKey = periodKey(now, 'day')
 
-  // All paid bills with a known timestamp
-  const paidBills = useMemo(
-    () => bills.filter((b) => b.paid && b.createdAt != null),
-    [bills],
-  )
-
-  // Today's paid bills
+  // Today's paid bills, keyed on when they were settled — a bill opened
+  // yesterday and paid today belongs to today.
   const todayBills = useMemo(
-    () => paidBills.filter((b) => periodKey(b.createdAt!.toDate(), 'day') === todayKey),
+    () => paidBills.filter((b) => b.paidAt != null && periodKey(b.paidAt.toDate(), 'day') === todayKey),
     [paidBills, todayKey],
   )
   const todayRevenue = todayBills.reduce((sum, b) => sum + b.totalHuf, 0)
   const todayCount = todayBills.length
 
-  // Open (unpaid) bills
-  const openBills = useMemo(() => bills.filter((b) => !b.paid), [bills])
   const openCount = openBills.length
   const openTotal = openBills.reduce((sum, b) => sum + b.totalHuf, 0)
 
@@ -78,6 +81,8 @@ export function DashboardPage() {
         title="Áttekintés"
         description={new Intl.DateTimeFormat('hu-HU', { dateStyle: 'full' }).format(now)}
       />
+
+      {error && <ErrorState message="Az áttekintés adatai nem tölthetők be." error={error} />}
 
       {/* ── Stat cards ── */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">

@@ -21,6 +21,7 @@ export function useDashboardLive(dayStartMs: number) {
   const [ordersLoaded, setOrdersLoaded] = useState(false)
   const [items, setItems] = useState<DashboardItem[]>([])
   const [itemsLoaded, setItemsLoaded] = useState(false)
+  const [error, setError] = useState<Error | null>(null)
 
   useEffect(() => {
     const q = query(
@@ -32,8 +33,16 @@ export function useDashboardLive(dayStartMs: number) {
       (snap) => {
         setOrders(snap.docs.map((d) => d.data()))
         setOrdersLoaded(true)
+        setError(null)
       },
-      (err) => console.error('[useDashboardLive] orders snapshot error:', err),
+      (err) => {
+        console.error('[useDashboardLive] orders snapshot error:', err)
+        // Both flags flip, not just this one: the item listener is gated on
+        // ordersLoaded, so leaving it false would keep loading true forever.
+        setOrdersLoaded(true)
+        setItemsLoaded(true)
+        setError(err)
+      },
     )
   }, [])
 
@@ -57,10 +66,15 @@ export function useDashboardLive(dayStartMs: number) {
       (snap) => {
         setItems(snap.docs.map((d) => ({ ...d.data(), orderId: d.ref.parent.parent!.id })))
         setItemsLoaded(true)
+        setError(null)
       },
-      (err) => console.error('[useDashboardLive] items snapshot error:', err),
+      (err) => {
+        console.error('[useDashboardLive] items snapshot error:', err)
+        setItemsLoaded(true)
+        setError(err)
+      },
     )
   }, [ordersLoaded, since])
 
-  return { orders, items, loading: !ordersLoaded || !itemsLoaded }
+  return { orders, items, loading: !ordersLoaded || !itemsLoaded, error }
 }
