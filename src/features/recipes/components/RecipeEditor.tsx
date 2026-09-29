@@ -20,6 +20,7 @@ import {
 } from '@/lib/units'
 import type { Product } from '@shared/types/firestore'
 import { deleteRecipe, saveRecipe } from '../api'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { useRecipe } from '../hooks/useRecipe'
 
 type IngredientRow = {
@@ -35,7 +36,7 @@ interface Props {
 }
 
 export function RecipeEditor({ product, onClose }: Props) {
-  const { recipe, loading } = useRecipe(product.id)
+  const { recipe, loading, error } = useRecipe(product.id)
   const { ingredients } = useIngredients()
   const [rows, setRows] = useState<IngredientRow[]>([])
   const [initialized, setInitialized] = useState(false)
@@ -125,8 +126,10 @@ export function RecipeEditor({ product, onClose }: Props) {
           <DialogTitle>{product.name} — Receptúra</DialogTitle>
         </DialogHeader>
 
-        {loading ? (
-          <p className="text-sm text-muted-foreground">Betöltés...</p>
+        {error ? (
+          <ErrorState message="A receptúra nem tölthető be." error={error} />
+        ) : loading ? (
+          <p className="text-sm text-muted-foreground">Betöltés…</p>
         ) : (
           <div className="space-y-3">
             {rows.length === 0 && !loading && (

@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { IngredientDialog, refillIngredient, softDeleteIngredient, useIngredients } from '@/features/ingredients'
 import type { Ingredient } from '@shared/types/firestore'
 
@@ -35,7 +36,7 @@ const STATUS_AMOUNT_CLASS: Record<StockStatus, string> = {
 }
 
 export function IngredientsPage() {
-  const { ingredients, loading } = useIngredients()
+  const { ingredients, loading, error } = useIngredients()
   const [dialogIngredient, setDialogIngredient] = useState<Ingredient | null | undefined>(undefined)
   const [refillAmounts, setRefillAmounts] = useState<Record<string, string>>({})
   const [deletingIngredient, setDeletingIngredient] = useState<Ingredient | null>(null)
@@ -56,7 +57,9 @@ export function IngredientsPage() {
         actions={<Button onClick={() => setDialogIngredient(null)}>+ Új alapanyag</Button>}
       />
 
-      {loading ? (
+      {error ? (
+        <ErrorState message="Az alapanyagok nem tölthetők be." error={error} />
+      ) : loading ? (
         <div className="space-y-2">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />

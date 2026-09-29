@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { useAuth } from '@/features/auth'
 import type { User } from '@shared/types/firestore'
 import { deactivateUserFn, deleteUserFn, reactivateUserFn } from '../api'
@@ -57,8 +58,8 @@ export function UserList() {
     }
   }
 
-  if (loading) return <p className="text-muted-foreground">Betöltés...</p>
-  if (error) return <p className="text-destructive">Hiba: {error.message}</p>
+  if (error) return <ErrorState message="A felhasználók nem tölthetők be." error={error} />
+  if (loading) return <p className="text-muted-foreground">Betöltés…</p>
 
   return (
     <div className="space-y-2">

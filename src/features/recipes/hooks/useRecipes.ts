@@ -1,20 +1,11 @@
-import { collection, onSnapshot } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { collection } from 'firebase/firestore'
+import { useFirestoreCollection } from '@/hooks/useFirestoreCollection'
 import { recipeConverter } from '@/lib/firebase/converters'
 import { db } from '@/lib/firebase/init'
-import type { Recipe } from '@shared/types/firestore'
+
+const recipesQuery = collection(db, 'recipes').withConverter(recipeConverter)
 
 export function useRecipes() {
-  const [recipes, setRecipes] = useState<Recipe[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const ref = collection(db, 'recipes').withConverter(recipeConverter)
-    return onSnapshot(ref, (snap) => {
-      setRecipes(snap.docs.map((d) => d.data()))
-      setLoading(false)
-    })
-  }, [])
-
-  return { recipes, loading }
+  const { data: recipes, loading, error } = useFirestoreCollection(recipesQuery)
+  return { recipes, loading, error }
 }

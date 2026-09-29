@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Rnd } from 'react-rnd'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { updateTableLayout } from '../api'
 import { useTables } from '../hooks/useTables'
 import { TableShape } from './TableShape'
@@ -37,7 +38,7 @@ interface Props {
 }
 
 export function FloorPlan({ editable = false, readyCounts = {}, onSelectTable }: Props) {
-  const { tables, loading } = useTables()
+  const { tables, loading, error } = useTables()
   const containerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   // Track whether the current Rnd drag actually moved — prevents click firing after drag
@@ -64,6 +65,10 @@ export function FloorPlan({ editable = false, readyCounts = {}, onSelectTable }:
       window.removeEventListener('resize', measure)
     }
   }, [])
+
+  if (error) {
+    return <ErrorState message="Az alaprajz nem tölthető be." error={error} />
+  }
 
   if (loading) {
     return (

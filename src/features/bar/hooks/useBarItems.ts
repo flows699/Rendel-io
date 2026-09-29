@@ -27,6 +27,7 @@ export function useBarItems() {
   const [orderTableMap, setOrderTableMap] = useState<Record<string, string>>({})
   const [tableNumberMap, setTableNumberMap] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<Error | null>(null)
   // Optimistic overlay: keyed by `${orderId}-${itemId}`, stores the desired
   // status before the server confirms it. Applied on top of rawItems so the
   // filtered columns (newItems / inProgressItems / readyItems) reflect the
@@ -52,8 +53,15 @@ export function useBarItems() {
           })),
         )
         setLoading(false)
+        setError(null)
       },
-      (err) => console.error('[useBarItems] items snapshot error:', err),
+      (err) => {
+        console.error('[useBarItems] items snapshot error:', err)
+        // Without this the board sat on "Betöltés…" forever instead of saying
+        // anything went wrong.
+        setLoading(false)
+        setError(err)
+      },
     )
   }, [])
 
@@ -71,7 +79,10 @@ export function useBarItems() {
         })
         setOrderTableMap(map)
       },
-      (err) => console.error('[useBarItems] orders snapshot error:', err),
+      (err) => {
+        console.error('[useBarItems] orders snapshot error:', err)
+        setError(err)
+      },
     )
   }, [])
 
@@ -86,7 +97,10 @@ export function useBarItems() {
         })
         setTableNumberMap(map)
       },
-      (err) => console.error('[useBarItems] tables snapshot error:', err),
+      (err) => {
+        console.error('[useBarItems] tables snapshot error:', err)
+        setError(err)
+      },
     )
   }, [])
 
@@ -161,6 +175,7 @@ export function useBarItems() {
     inProgressItems,
     readyItems,
     loading,
+    error,
     setItemStatusOptimistic,
     clearItemStatusOptimistic,
   }

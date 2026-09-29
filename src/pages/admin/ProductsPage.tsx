@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ErrorState } from '@/components/shared/ErrorState'
 import {
   Select,
   SelectContent,
@@ -29,7 +30,7 @@ const CATEGORY_LABELS: Record<ProductCategory, string> = {
 }
 
 export function ProductsPage() {
-  const { products, loading } = useProducts()
+  const { products, loading, error } = useProducts()
   const { recipes } = useRecipes()
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<ProductCategory | 'all'>('all')
@@ -78,7 +79,9 @@ export function ProductsPage() {
         </Select>
       </div>
 
-      {loading ? (
+      {error ? (
+        <ErrorState message="A termékek nem tölthetők be." error={error} />
+      ) : loading ? (
         <div className="space-y-2">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />

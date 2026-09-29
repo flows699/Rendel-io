@@ -9,14 +9,20 @@ interface DocState<T> {
 
 // The `ref` argument must be stable across renders (defined at module scope or memoized
 // with useMemo). Unstable references will cause resubscription on every render.
-export function useFirestoreDoc<T>(ref: DocumentReference<T>): DocState<T> {
+// Pass `null` when there is no document to watch yet: the hook then reports an empty,
+// settled result instead of a load that never finishes.
+export function useFirestoreDoc<T>(ref: DocumentReference<T> | null): DocState<T> {
   const [state, setState] = useState<DocState<T>>({
     data: null,
-    loading: true,
+    loading: ref != null,
     error: null,
   })
 
   useEffect(() => {
+    if (ref == null) {
+      setState({ data: null, loading: false, error: null })
+      return
+    }
     setState((s) => ({ ...s, loading: true }))
     return onSnapshot(
       ref,

@@ -1,24 +1,14 @@
-import { collection, onSnapshot, query, where } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { collection, query, where } from 'firebase/firestore'
+import { useFirestoreCollection } from '@/hooks/useFirestoreCollection'
 import { ingredientConverter } from '@/lib/firebase/converters'
 import { db } from '@/lib/firebase/init'
-import type { Ingredient } from '@shared/types/firestore'
+
+const ingredientsQuery = query(
+  collection(db, 'ingredients').withConverter(ingredientConverter),
+  where('active', '==', true),
+)
 
 export function useIngredients() {
-  const [ingredients, setIngredients] = useState<Ingredient[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const q = query(
-      collection(db, 'ingredients').withConverter(ingredientConverter),
-      where('active', '==', true),
-    )
-    const unsub = onSnapshot(q, (snap) => {
-      setIngredients(snap.docs.map((d) => d.data()))
-      setLoading(false)
-    })
-    return unsub
-  }, [])
-
-  return { ingredients, loading }
+  const { data: ingredients, loading, error } = useFirestoreCollection(ingredientsQuery)
+  return { ingredients, loading, error }
 }

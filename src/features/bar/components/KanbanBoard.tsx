@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { completeOrderItemFn, moveItemToInProgress, moveItemToNew } from '../api'
 import { useBarItems, type BarItem } from '../hooks/useBarItems'
 import { groupByTable } from '../utils'
@@ -45,6 +46,7 @@ export function KanbanBoard() {
     inProgressItems,
     readyItems,
     loading,
+    error,
     setItemStatusOptimistic,
     clearItemStatusOptimistic,
   } = useBarItems()
@@ -90,6 +92,14 @@ export function KanbanBoard() {
         toast.error('Hiba történt a rendelés feldolgozásakor')
       }
     }
+  }
+
+  if (error) {
+    return (
+      <div className="p-4">
+        <ErrorState message="A rendelések nem tölthetők be." error={error} />
+      </div>
+    )
   }
 
   if (loading) {

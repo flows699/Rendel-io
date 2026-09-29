@@ -17,6 +17,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useFirestoreDoc } from '@/hooks/useFirestoreDoc'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { tableConverter } from '@/lib/firebase/converters'
 import { db } from '@/lib/firebase/init'
 import { formatHuf } from '@/lib/format'
@@ -199,8 +200,8 @@ export function OrderPage() {
   const tablesPath = pathname.startsWith('/admin') ? '/admin/tables' : '/pincer/tables'
   const [billingOpen, setBillingOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const { products, loading: productsLoading } = useProducts()
-  const { items, loading: itemsLoading } = useOrderItems(orderId ?? null)
+  const { products, loading: productsLoading, error: productsError } = useProducts()
+  const { items, loading: itemsLoading, error: itemsError } = useOrderItems(orderId ?? null)
   // Memoized: useFirestoreDoc resubscribes whenever the ref identity changes
   const tableRef = useMemo(
     () => doc(db, 'tables', tableId ?? '_').withConverter(tableConverter),
@@ -280,7 +281,9 @@ export function OrderPage() {
               className="h-11 sm:max-w-xs"
             />
           </div>
-          {productsLoading ? (
+          {productsError ? (
+            <ErrorState message="Az italap nem tölthető be." error={productsError} />
+          ) : productsLoading ? (
             <p className="text-muted-foreground">Betöltés…</p>
           ) : !hasMatches ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Nincs találat</p>
@@ -323,7 +326,9 @@ export function OrderPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto px-4 py-2">
-            {itemsLoading ? (
+            {itemsError ? (
+              <ErrorState message="A rendelés tételei nem tölthetők be." error={itemsError} />
+            ) : itemsLoading ? (
               <p className="py-8 text-center text-sm text-muted-foreground">Betöltés…</p>
             ) : visibleItems.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">

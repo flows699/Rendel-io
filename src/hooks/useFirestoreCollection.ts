@@ -7,16 +7,24 @@ interface CollectionState<T> {
   error: Error | null
 }
 
+const IDLE = { loading: false, error: null } as const
+
 // The `query` argument must be stable across renders (defined at module scope or memoized
 // with useMemo). Unstable query references will cause resubscription on every render.
-export function useFirestoreCollection<T>(query: Query<T>): CollectionState<T> {
+// Pass `null` when there is nothing to subscribe to yet (e.g. no orderId): the hook then
+// reports an empty, settled result instead of a load that never finishes.
+export function useFirestoreCollection<T>(query: Query<T> | null): CollectionState<T> {
   const [state, setState] = useState<CollectionState<T>>({
     data: [],
-    loading: true,
+    loading: query != null,
     error: null,
   })
 
   useEffect(() => {
+    if (query == null) {
+      setState({ data: [], ...IDLE })
+      return
+    }
     setState((s) => ({ ...s, loading: true }))
     return onSnapshot(
       query,

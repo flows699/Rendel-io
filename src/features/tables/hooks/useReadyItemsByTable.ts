@@ -12,6 +12,10 @@ import { db } from '@/lib/firebase/init'
 /**
  * Returns a map of tableId → count of ready OrderItems.
  * Used by the floor plan overlay to show which tables need service.
+ *
+ * Unlike the hooks that own a screen, this one only decorates one, so a failed
+ * subscription is logged rather than surfaced: the counts fall back to zero and
+ * the floor plan still renders from useTables, which does report its errors.
  */
 export function useReadyItemsByTable(): Record<string, number> {
   const [readyOrdIds, setReadyOrdIds] = useState<string[]>([])

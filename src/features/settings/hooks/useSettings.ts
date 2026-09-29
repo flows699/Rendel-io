@@ -8,6 +8,6 @@ import { SETTINGS_DOC_ID } from '@shared/types/firestore'
 const settingsRef = doc(db, 'settings', SETTINGS_DOC_ID).withConverter(settingsConverter)
 
 export function useSettings() {
-  const { data, loading } = useFirestoreDoc(settingsRef)
-  return { settings: data, loading }
+  const { data, loading, error } = useFirestoreDoc(settingsRef)
+  return { settings: data, loading, error }
 }
