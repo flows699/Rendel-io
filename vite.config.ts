@@ -12,7 +12,10 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "node",
+    // jsdom, not node: component tests need a DOM. The pure-logic suites are
+    // indifferent to it, so one environment covers both.
+    environment: "jsdom",
+    setupFiles: ["./src/test-setup.ts"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     alias: {
       "@shared/": path.resolve(__dirname, "./shared/"),
