@@ -76,6 +76,93 @@ async function seedTables() {
 }
 
 // ---------------------------------------------------------------------------
+// Stock ledger
+//
+// The seed keeps its own running balances and writes one /stockMovements row
+// per change, so a freshly seeded database already satisfies the invariant the
+// app maintains: sum(delta) == currentAmount for every ingredient. A demo
+// whose ledger does not add up is worse than no demo.
+//
+// createdAt is a backdated minsAgo() rather than serverTimestamp(): the point
+// of a ledger is the order of events, and the seeded completedAt timestamps
+// are backdated for the same reason. The serverTimestamp() rule governs
+// application code.
+// ---------------------------------------------------------------------------
+
+interface SeedMovement {
+  ingredientId: string
+  delta: number
+  balanceAfter: number
+  reason: 'sale' | 'refill' | 'correction' | 'waste' | 'reversal'
+  orderId?: string
+  orderItemId?: string
+  userId: string
+  note?: string
+  createdAt: Timestamp
+}
+
+const balances: Record<string, number> = {}
+const ledger: SeedMovement[] = []
+
+function record(
+  ingredientId: string,
+  delta: number,
+  reason: SeedMovement['reason'],
+  createdAt: Timestamp,
+  extra: { userId: string; orderId?: string; orderItemId?: string; note?: string },
+) {
+  const balanceAfter = (balances[ingredientId] ?? 0) + delta
+  if (balanceAfter < 0) {
+    throw new Error(
+      `Seed would drive ${ingredientId} negative (${balanceAfter}). Raise its opening stock.`,
+    )
+  }
+  balances[ingredientId] = balanceAfter
+  ledger.push({ ingredientId, delta, balanceAfter, reason, createdAt, ...extra })
+}
+
+/** Sale rows for one completed item, one per recipe ingredient. */
+function recordSale(
+  productId: string,
+  quantity: number,
+  at: Timestamp,
+  orderId: string,
+  orderItemId: string,
+  userId: string,
+) {
+  const recipe = RECIPES.find((r) => r.productId === productId)
+  // Bottled beer and soft drinks have no recipe and are not stock-tracked —
+  // no rows at all, not zero-delta ones.
+  if (!recipe) return
+  for (const ri of recipe.ingredients) {
+    record(ri.ingredientId, -(ri.amount * quantity), 'sale', at, {
+      userId,
+      orderId,
+      orderItemId,
+    })
+  }
+}
+
+async function writeLedger() {
+  for (const m of ledger) {
+    await db.collection('stockMovements').add(m)
+  }
+  console.log(`  ${ledger.length} stock movements`)
+}
+
+/**
+ * Written last, from the running balance rather than the literal below, so the
+ * document and its ledger cannot disagree.
+ */
+async function writeIngredientBalances() {
+  for (const ing of INGREDIENTS) {
+    const { id, currentAmount: _opening, ...rest } = ing
+    await db.collection('ingredients').doc(id).set({ ...rest, currentAmount: balances[id] ?? 0 })
+    console.log(`  ${ing.name}: ${balances[id] ?? 0} ${ing.baseUnit}`)
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Ingredients
 // ---------------------------------------------------------------------------
 
@@ -97,11 +184,19 @@ const INGREDIENTS = [
   { id: 'ing-citromle',       name: 'Citromlé',          baseUnit: 'ml',    currentAmount: 500,  lowStockThreshold: 50,  active: true },
 ] as const
 
-async function seedIngredients() {
+/**
+ * Records each ingredient's opening stock as a 'refill' movement. The
+ * documents themselves are written at the end by writeIngredientBalances(),
+ * once the seeded sales have been applied — the literal above is the *opening*
+ * amount, not the final one.
+ */
+function openIngredientBalances(adminUid: string) {
   for (const ing of INGREDIENTS) {
-    const { id, ...data } = ing
-    await db.collection('ingredients').doc(id).set(data)
-    console.log(`  ${ing.name}`)
+    balances[ing.id] = 0
+    record(ing.id, ing.currentAmount, 'refill', minsAgo(240), {
+      userId: adminUid,
+      note: 'Nyitókészlet',
+    })
   }
 }
 
@@ -274,6 +369,7 @@ async function seedOrders(waiterUid: string, bartenderUid: string) {
   ] as const
   for (const { id, ...data } of o1items) {
     await order1Ref.collection('items').doc(id).set(data)
+    recordSale(data.productId, data.quantity, data.completedAt, 'order-table1', id, bartenderUid)
   }
   // Bills for table 1
   await db.collection('bills').doc('bill-table1-a').set({
@@ -307,6 +403,10 @@ async function seedOrders(waiterUid: string, bartenderUid: string) {
     { id: 'o3-i5', productId: 'prod-asvanyviz',      productNameSnapshot: 'Ásványvíz 0,5l',   priceHufSnapshot: 400,  quantity: 2, status: 'new',         createdAt: minsAgo(3) },
   ] as const
   for (const { id, ...data } of o3items) {
+    // Only a completed item ever deducted anything.
+    if ('completedAt' in data && data.completedAt) {
+      recordSale(data.productId, data.quantity, data.completedAt, 'order-table3', id, bartenderUid)
+    }
     await order3Ref.collection('items').doc(id).set(data)
   }
   console.log('  order-table3 (open: served/ready/in_progress/new)')
@@ -328,9 +428,50 @@ async function seedOrders(waiterUid: string, bartenderUid: string) {
     { id: 'o5-i5', productId: 'prod-margarita',      productNameSnapshot: 'Margarita',         priceHufSnapshot: 2400, quantity: 1, status: 'new',         createdAt: minsAgo(1) },
   ] as const
   for (const { id, ...data } of o5items) {
+    if ('completedAt' in data && data.completedAt) {
+      recordSale(data.productId, data.quantity, data.completedAt, 'order-table5', id, bartenderUid)
+    }
     await order5Ref.collection('items').doc(id).set(data)
   }
-  console.log('  order-table5 (open: busy, 5 items in various states)')
+
+  // A cancelled item, so the demo carries a sale/reversal pair: a Negroni was
+  // made, the glass broke, the stock came back. Net zero, both rows visible.
+  await order5Ref.collection('items').doc('o5-i6').set({
+    productId: 'prod-negroni',
+    productNameSnapshot: 'Negroni',
+    priceHufSnapshot: 2800,
+    quantity: 1,
+    status: 'cancelled',
+    createdAt: minsAgo(16),
+    completedAt: minsAgo(14),
+    completedBy: bartenderUid,
+  })
+  recordSale('prod-negroni', 1, minsAgo(14), 'order-table5', 'o5-i6', bartenderUid)
+  const negroni = RECIPES.find((r) => r.productId === 'prod-negroni')
+  for (const ri of negroni?.ingredients ?? []) {
+    record(ri.ingredientId, ri.amount, 'reversal', minsAgo(13), {
+      userId: bartenderUid,
+      orderId: 'order-table5',
+      orderItemId: 'o5-i6',
+    })
+  }
+
+  console.log('  order-table5 (open: busy, 5 items + 1 cancelled with a reversal)')
+}
+
+/**
+ * The two reasons no order produces, so all five labels appear in the history
+ * dialog and the demo can show what a note is for.
+ */
+function seedManualAdjustments(adminUid: string) {
+  record('ing-lime', -3, 'waste', minsAgo(150), {
+    userId: adminUid,
+    note: 'Megromlott, kidobva',
+  })
+  record('ing-feher-rum', -35, 'correction', minsAgo(120), {
+    userId: adminUid,
+    note: 'Leltár-eltérés',
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -356,8 +497,8 @@ async function main() {
   console.log('Seeding tables...')
   await seedTables()
 
-  console.log('Seeding ingredients...')
-  await seedIngredients()
+  console.log('Opening ingredient balances...')
+  openIngredientBalances(uids['admin']!)
 
   console.log('Seeding products...')
   await seedProducts()
@@ -370,6 +511,15 @@ async function main() {
 
   console.log('Seeding orders & bills...')
   await seedOrders(uids['waiter'], uids['bartender'])
+
+  seedManualAdjustments(uids['admin']!)
+
+  // Last: the balances the ledger arrived at, and the ledger itself.
+  console.log('Seeding ingredients...')
+  await writeIngredientBalances()
+
+  console.log('Seeding stock movements...')
+  await writeLedger()
 
   console.log('Done.')
   process.exit(0)

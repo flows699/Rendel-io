@@ -1,5 +1,7 @@
 export { useIngredients } from './hooks/useIngredients'
+export { useStockMovements } from './hooks/useStockMovements'
 export { createIngredient, updateIngredient, softDeleteIngredient, adjustStockFn } from './api'
 export type { IngredientDraft, AdjustStockParams } from './api'
 export { IngredientDialog } from './components/IngredientDialog'
 export { StockAdjustDialog } from './components/StockAdjustDialog'
+export { StockHistoryDialog } from './components/StockHistoryDialog'

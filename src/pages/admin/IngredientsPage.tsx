@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/shared/ErrorState'
 import {
   IngredientDialog,
   StockAdjustDialog,
+  StockHistoryDialog,
   adjustStockFn,
   softDeleteIngredient,
   useIngredients,
@@ -48,6 +49,7 @@ export function IngredientsPage() {
   const [refillAmounts, setRefillAmounts] = useState<Record<string, string>>({})
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [adjustIngredient, setAdjustIngredient] = useState<Ingredient | null>(null)
+  const [historyIngredient, setHistoryIngredient] = useState<Ingredient | null>(null)
   const [deletingIngredient, setDeletingIngredient] = useState<Ingredient | null>(null)
 
   async function handleRefill(ing: Ingredient) {
@@ -162,6 +164,13 @@ export function IngredientsPage() {
                           <Button
                             variant="outline"
                             size="sm"
+                            onClick={() => setHistoryIngredient(ing)}
+                          >
+                            Előzmény
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => setAdjustIngredient(ing)}
                           >
                             Korrekció
@@ -189,6 +198,13 @@ export function IngredientsPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {historyIngredient && (
+        <StockHistoryDialog
+          ingredient={historyIngredient}
+          onClose={() => setHistoryIngredient(null)}
+        />
       )}
 
       {adjustIngredient && (
