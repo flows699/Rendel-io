@@ -3,6 +3,7 @@ import { FloorPlanIcon, KanbanIcon } from '@hugeicons/core-free-icons'
 import { SidebarLayout, type NavItem } from '@/components/shared/SidebarLayout'
 import { KanbanBoard } from '@/features/bar'
 import { FloorPlan, useReadyItemsByTable } from '@/features/tables'
+import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export function BarArea() {
   const readyCounts = useReadyItemsByTable()
@@ -35,6 +36,7 @@ export function BarArea() {
               </div>
             }
           />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
     </SidebarLayout>

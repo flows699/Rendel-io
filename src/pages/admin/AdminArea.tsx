@@ -10,6 +10,7 @@ import {
   UserGroupIcon,
 } from '@hugeicons/core-free-icons'
 import { SidebarLayout, type NavItem } from '@/components/shared/SidebarLayout'
+import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OrderPage } from '@/pages/pincer/OrderPage'
 import { BarPage } from './BarPage'
 import { BillsPage } from './BillsPage'
@@ -51,6 +52,7 @@ export function AdminArea() {
           <Route path="ingredients" element={<IngredientsPage />} />
           <Route path="bills" element={<BillsPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
     </SidebarLayout>

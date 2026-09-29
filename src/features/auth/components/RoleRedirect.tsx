@@ -1,4 +1,5 @@
 import { Navigate } from 'react-router-dom'
+import { AppSplash } from '@/components/shared/AppSplash'
 import { useAuth } from '../AuthContext'
 
 const roleHome: Record<string, string> = {
@@ -10,7 +11,7 @@ const roleHome: Record<string, string> = {
 export function RoleRedirect() {
   const { user, role, loading } = useAuth()
 
-  if (loading) return null
+  if (loading) return <AppSplash />
 
   if (!user || !role) return <Navigate to="/login" replace />
 

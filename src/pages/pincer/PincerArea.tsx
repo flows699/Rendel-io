@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { TableRoundIcon } from '@hugeicons/core-free-icons'
 import { SidebarLayout, type NavItem } from '@/components/shared/SidebarLayout'
+import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OrderPage } from './OrderPage'
 import { TableView } from './TableView'
 
@@ -19,6 +20,7 @@ export function PincerArea() {
           <Route index element={<Navigate to="tables" replace />} />
           <Route path="tables" element={<TableView />} />
           <Route path="tables/:tableId/order/:orderId" element={<OrderPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
     </SidebarLayout>

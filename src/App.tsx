@@ -1,10 +1,11 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { LoginPage, RequireRole, RoleRedirect } from '@/features/auth'
 import { AdminArea } from '@/pages/admin/AdminArea'
 import { BarArea } from '@/pages/bar/BarArea'
 import { PincerArea } from '@/pages/pincer/PincerArea'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
+import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export default function App() {
   return (
@@ -26,7 +27,9 @@ export default function App() {
         </Route>
 
         <Route path="/" element={<RoleRedirect />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* A real 404, not a redirect home: a mistyped URL silently landing on
+            the dashboard is indistinguishable from the app working. */}
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <Toaster richColors position="top-right" />
     </BrowserRouter>
