@@ -56,7 +56,7 @@ Run after every `emulators:start` if you didn't use `--import`.
 
 - Feature branches: `feat/<short-name>`, `fix/<short-name>`, `refactor/<short-name>`.
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`.
-- Pre-commit hook (via Husky) runs `eslint` + `tsc --noEmit`. Don't bypass with `--no-verify` except for genuine emergencies.
+- There is **no** pre-commit hook: run `npm run lint` and `npm run build` (which is `tsc -b` + `vite build`) by hand before committing. A Husky hook was planned and never installed; for a single-author project the habit turned out to be enough, and a hook that is not there is better documented than pretended.
 - Squash-merge PRs. Clean linear history makes `git bisect` work.
 - **Commit at least once per hour of active work**, or whenever a logical unit is done.
 

@@ -27,12 +27,36 @@ For each function:
 ### Required: Firestore rules
 For every collection, assert both **allow** and **deny** for each role. A regression in rules is a security incident.
 
-### Recommended: component tests
-- Order entry flow (waiter screen): add item, remove item, change quantity.
-- Kanban interactions (bartender screen): drag to status column, press "Kész".
-- Bill splitting UI: select items, create split, see totals update.
+### Component tests — the three that exist
+- `src/pages/pincer/OrderPage.test.tsx` — order entry: add item, change quantity,
+  remove the last unit behind a confirmation, cart total.
+- `src/features/bar/components/KanbanBoard.test.tsx` — Kanban: the status
+  transitions, "Kész" → `completeOrderItem`, the `INSUFFICIENT_STOCK` toast,
+  reverse behind a confirmation. There is **no** drag and drop in this app: the
+  columns are driven by the buttons on `OrderItemCard`, and these tests follow the
+  buttons.
+- `src/features/billing/components/BillingDialog.test.tsx` — bill splitting:
+  select units, watch the running total, create, pay with tip and in euro.
 
 Test **user-visible behavior**, not implementation. Query by role/label, not by `testid` (unless necessary).
+
+**How they are isolated.** These suites mock the feature hooks and the feature
+`api.ts` modules — never the Firestore SDK. Two reasons: the emulator-backed paths
+are already covered in `test/integration/`, and `src/lib/firebase/init.ts` builds a
+real app and attaches emulator hosts **at import time** (`import.meta.env.DEV` is
+true under Vitest), so any transitive import wires the test run to localhost. Each
+suite therefore starts with:
+
+```ts
+vi.mock('@/lib/firebase/init', () => import('@/test-firebase'))
+```
+
+`src/test-firebase.ts` hands back a genuine but unconnected Firestore instance,
+because components build real references with it (`doc(db, 'tables', id)`), and
+those constructors validate their arguments. Nothing ever subscribes.
+
+Money assertions go through `formatHuf` rather than a literal: Node's ICU renders
+`4800` where a browser renders `4 800`, and the separator is not the subject.
 
 ### Not worth testing
 - shadcn/ui primitives (third-party).
@@ -62,30 +86,28 @@ firebase emulators:exec --only firestore "npm run test:rules"
 npm run test:all
 ```
 
-## Test harness for emulator-backed tests
+## Setup files
 
-A reusable setup file initializes a fresh app pointing at the emulator, signs in a test user with the right claim, and clears Firestore between tests.
+There is one, and it belongs to the jsdom config only:
 
-```ts
-// test/firebase-test-utils.ts
-export async function testApp(role: Role | null) {
-  const app = initializeTestApp({ projectId: 'demo-rendel-io' });
-  if (role) {
-    await app.auth().signInWithCustomToken(makeCustomToken({ role }));
-  }
-  return app;
-}
+- **`src/test-setup.ts`** — `@testing-library/jest-dom/vitest` plus
+  `afterEach(cleanup)`. RTL does not auto-clean when it cannot detect the test
+  framework's globals, and this project runs without `globals: true` because every
+  suite imports from `'vitest'` explicitly.
+- **`src/test-firebase.ts`** — not a setup file but the `@/lib/firebase/init`
+  stand-in described above, loaded per suite through `vi.mock`.
 
-afterEach(async () => {
-  await clearFirestoreData({ projectId: 'demo-rendel-io' });
-});
-```
+The emulator-backed configs (`vitest.integration.config.ts`,
+`vitest.rules.config.ts`) declare **no** `setupFiles`: each suite wires its own
+`RulesTestEnvironment` / admin app in `beforeAll` and clears Firestore between
+tests itself. A shared harness was considered and skipped — the suites differ in
+which emulators and which signed-in roles they need, and the duplication is a few
+lines each.
 
 ## CI
 
-`.github/workflows/test.yml` runs on every PR:
-1. Lint + typecheck.
-2. Unit + component tests.
-3. Start emulators, run integration + rules tests.
-
-PRs cannot merge if CI fails. (Set the branch protection rule once the repo is on GitHub.)
+There is no CI pipeline and no pre-commit hook: this is a single-author thesis
+project, and the gate is run by hand before every deploy — `npm run lint`,
+`npm run build`, `npm run test:all`, in that order (`docs/DEVELOPMENT.md`). If the
+project ever moves to a shared repo, those three commands are what a workflow would
+run.

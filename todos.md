@@ -653,3 +653,50 @@ amit a TypeScript csendben eddig is kikényszerített.
 - [x] `docs/DECISIONS.md`: egy bejegyzés a check-vs-transform döntésről, a sentinel
       kezeléséről, a mindig-dobásról és a converter/rules határvonalról
 - [x] Gyökér `CLAUDE.md` §5: az állítás igaz lett, de a határa kimondva
+
+### A három komponensteszt
+
+A `docs/TESTING.md` három folyamatot nevezett meg; az RTL-infrastruktúra az M20-ban
+elkészült, úgyhogy ez tisztán teszt-írás volt. **`vi.mock` precedens nem volt a
+repóban** — ez a három teremtette meg.
+
+- [x] `src/test-firebase.ts` — a `@/lib/firebase/init` helyettese. A valódi modul
+      `import.meta.env.DEV` alatt (ami Vitestben igaz) emulátor-hosztokat csatol
+      import-időben, tehát bármelyik tranzitív import a localhostra kötné a tesztet.
+      Valódi, de csatlakoztatatlan Firestore-példányt ad, mert a komponensek igazi
+      ref-eket építenek vele (`doc(db, 'tables', id)`), és azok validálnak
+- [x] `OrderPage.test.tsx` (15) — tétel hozzáadása a helyes argumentumsorrenddel,
+      mennyiség ±, az **1-es mennyiségen** a `−` megerősítést kér és addig **semmit
+      nem ír**, lemondott tétel kimarad a kosárból és az összegből, kategória-szűrés,
+      keresés, „Kihozva"
+- [x] `KanbanBoard.test.tsx` (18) — státuszváltások, „✓ Kész" → `completeOrderItem`
+      a helyes id-kkel, az optimista mozgatás **a callable előtt** fut
+      (`invocationCallOrder`), `INSUFFICIENT_STOCK` → pontos magyar toast,
+      sztornó/újrakészítés `ConfirmDialog` mögött, és hogy a visszavezetés
+      **nem** állít optimista státuszt (a `handleComplete`-tel való aszimmetria szándékos)
+- [x] `BillingDialog.test.tsx` (26) — kijelölés → futó összeg kötése, részleges
+      bontás (2 / 3), `createBill` argumentumai, borravaló, euró-fizetés
+      árfolyammal és árfolyam nélkül, a „minden fizetve → asztal felszabadul" effekt
+      mindhárom ága. A `../utils` és a `@shared/lib/currency` **valódi** maradt
+- [x] Pénzösszegek assertje a `formatHuf`-on keresztül: a Node ICU-ja `4800`-at ad,
+      a böngésző `4 800`-at, és nem a szeparátor a tárgy
+- [x] Mutációs próba: az `addOrderItem` argumentumcseréje és az
+      `INSUFFICIENT_STOCK` toast elírása **mindkettő elhasalt** — a tesztek nem
+      üresjáratban futnak
+
+### Doksi (2. pont)
+
+- [x] `docs/TESTING.md`: a három teszt felsorolva, a „drag to status column" javítva
+      (**nincs** drag & drop, az `OrderItemCard` gombjai váltanak státuszt), és
+      leírva, hogyan izoláltak
+- [x] **Két további hamis hivatkozás ugyanott:** a `test/firebase-test-utils.ts`
+      és a `.github/workflows/test.yml` **egyike sem létezik** (nincs `.github`
+      könyvtár sem). Mindkettő a tényleges állapotra cserélve
+- [x] **Ötödik hamis állítás, a `docs/DEVELOPMENT.md:59`-ben:** „Pre-commit hook
+      (via Husky) runs eslint + tsc --noEmit" — nincs Husky, és a `.git/hooks/`
+      egyetlen nem-sample fájlt sem tartalmaz. Kicserélve a kézi gate-re
+
+**Állapot:** `npm run test:all` zöld — **257 unit** (volt 179) + **91 rules** +
+**88 integrációs**. `npm run lint` 0 warning, `npm run build` hibátlan.
+
+**Hátralévő:** az M13 smoke test éles projekten, telefonról. Utána kódfagyasztás.
