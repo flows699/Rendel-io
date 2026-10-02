@@ -6,6 +6,70 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-10-02 — The write side of the converters validates, as a check and not a transform
+
+**Context**: the root `CLAUDE.md` §5 has claimed from the start that *"all
+Firestore writes go through typed converters with Zod parsing"*, and
+`docs/PATTERNS.md` showed the implementation. Neither was true. `toFirestore`
+stripped `id` and returned everything else untouched; only `fromFirestore`
+parsed. Three converters' `toFirestore` (`settings`, `user`, `stockMovement`)
+were never called at all. A documented invariant that the code does not hold is
+worse than an undocumented one — it stops anyone from looking.
+
+**Decision**: the factory now builds a write schema once (`schema.omit({ id: true })`,
+plus its `.partial()`) and parses every write against it. Three things about
+*how* are deliberate:
+
+- **The parse result is discarded; `toFirestore` returns the raw object.** A
+  `serverTimestamp()` sentinel must reach Firestore as itself, and Zod 4's
+  `z.object()` strips unknown keys — returning `result.data` would silently drop
+  a stray field in the very step meant to protect the data. Returning the raw
+  object instead lets the key-pinned rules on `/bills` and `/ingredients` reject
+  it, which is the correct place for that decision.
+- **`FieldValue` sentinels are stubbed in the parse input.** `TimestampSchema` is
+  duck-typed on `seconds`/`nanoseconds` because `shared/` must not import either
+  Firebase SDK, so a sentinel can never satisfy it. A local helper swaps each
+  `FieldValue` for a Timestamp-shaped stub before parsing. Top level only: every
+  sentinel this app writes is a root audit field, and the one nested timestamp
+  (`reservation.time`) is a real `Timestamp.fromDate`. A recursive walk would cost
+  a deep clone per write to catch a case that does not exist.
+- **It throws, in production too.** A write that does not match its own schema is
+  a bug. The caller's existing `.catch()` turns it into a generic Hungarian toast,
+  so no Zod text reaches the UI — the same boundary `functions/CLAUDE.md` draws for
+  `HttpsError`.
+
+`features/settings/api.ts` was rebound to `settingsConverter`, which is what makes
+the merge branch live: `{ merge: true }` selects the partial schema.
+
+**Scope, and why it is not wider**: the SDK runs `toFirestore` only for `setDoc`,
+`addDoc`, `WriteBatch.set` and `Transaction.set` — `updateDoc` and
+`Transaction.update` do not call it (`applyFirestoreDataConverter` appears in the
+first four and not the last two). The ~20 partial updates in `features/*/api.ts`
+therefore cannot be covered here, and should not be: they are validated **by
+value** in `firestore.rules`, which is the work of M16 and M21, and which a client
+cannot bypass. The converter guards shape at the client boundary; the rules guard
+authority at the server boundary. Claiming the converter covers updates would
+re-introduce exactly the kind of false invariant this entry removes.
+
+A side effect worth noting: the SDK's own types already distinguish the two cases
+(`toFirestore` is overloaded — no options means `WithFieldValue`, options mean
+`PartialWithFieldValue`), so the runtime check mirrors a rule TypeScript was
+quietly enforcing all along.
+
+**Alternatives considered**:
+- *Per-schema write schemas in `shared/types/firestore.ts`*: rejected. The
+  sentinel problem needs `instanceof FieldValue`, and `shared/` is compiled for
+  both the browser and the Admin SDK with two separate Zod copies — the check
+  belongs on the client side of the seam.
+- *Relaxing `TimestampSchema` to accept sentinels*: rejected. It would weaken the
+  read validation, which is the side that actually guards against bad stored data,
+  to fix a write-side problem.
+- *Warn in production, throw in dev*: rejected. It would leave §5 half-true and
+  put the interesting failure in the console of the machine least likely to be
+  watched.
+
+---
+
 ### 2026-09-29 — Stock moves only with a ledger row beside it
 
 **Context**: stock could change from five places and none of them left a trace —

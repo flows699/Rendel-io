@@ -329,7 +329,7 @@ tesztekre, az az **M17 — Jövőbeli továbbfejlesztés** szakaszba került.
 
 - [x] **1.** Szerveroldali korrektség — lásd lent
 - [x] **2.** `stockMovements` audit trail — M21
-- [ ] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), converter-validáció íráskor (saját hard rule), ~~RTL telepítése~~ (kész az M20-ban)
+- [x] **3.** Doksi ↔ kód — ~~`@shared` a `functions/`-ben~~ (kész az 1. fázisban), ~~converter-validáció íráskor~~ (kész az M22-ben), ~~RTL telepítése~~ (kész az M20-ban)
 - [x] **4.** Robusztusság — error boundary, 9 hiányzó `onSnapshot` hibakezelő, 404 oldal — M20
 - [x] **8.** `useAllBills` korlátozása (korlátlan query — valódi hiba) — M20
 
@@ -589,3 +589,67 @@ Az `onIngredientUpdate` törölve élesben is. Artifact Registry takarítási sz
 **Hátralévő:** converter írás-validáció (`toFirestore` ma nem parse-ol) és a
 `docs/TESTING.md`-ben megnevezett 3 komponensteszt (a régi terv D blokkja),
 majd az M13 smoke test éles projekten.
+
+---
+
+## M22 — Converter írás-validáció és a három komponensteszt (2026-10-02)
+
+**Cél:** a gyökér `CLAUDE.md` §5 állítása („All Firestore writes go through typed
+converters with Zod parsing") váljon igazzá, és a `docs/TESTING.md`-ben három éve
+ott álló komponenstesztek létezzenek.
+
+### Converter írás-validáció
+
+- [x] `makeConverter` írás-sémát is kap (`schema.omit({ id: true })` + annak
+      `.partial()`-ja), **egyszer**, a factory-ban. A hívó oldal nem változott:
+      a `DocSchema<T>` az `Omit<ZodObject, 'parse'>`-ra épül, mert egy
+      intersectionben a `ZodObject` saját `parse`-szignatúrája győzne, és
+      visszaszélesítené az olvasás eredményét `Record<string, unknown>`-ra
+- [x] `stubSentinels`: a `serverTimestamp()` `FieldValue`-ja nem tudja kielégíteni a
+      `TimestampSchema`-t (nincs `seconds`/`nanoseconds`), ezért a parse
+      **bemenetében** Timestamp-alakú stubra cserélődik. Csak felső szint — minden
+      sentinel gyökér-szintű audit mező, a `reservation.time` pedig valódi
+      `Timestamp.fromDate`
+- [x] A `toFirestore` a **nyers** objektumot adja vissza, nem a `result.data`-t:
+      a valódi sentinelnek el kell érnie a Firestore-t, és a Zod 4 `z.object()`
+      levágja az ismeretlen kulcsokat — a parse-olt másolat csendes adatvesztés
+      lenne pont a védő lépésben. Így a kulcsra pinelt rules dönt a stray mezőről
+- [x] Merge-ág: `options.merge === true` vagy `mergeFields` → `.partial()` séma
+- [x] Mindig dob. A hívó meglévő `.catch()`-e generikus magyar toastot ad, Zod-szöveg
+      nem jut a UI-ra; a hibaüzenet a converter nevével kezdődik
+- [x] `settings/api.ts` rákötve a `settingsConverter`-re — a `saveEurRate` eddig
+      nyers `setDoc(..., { merge: true })` volt, a `settingsConverter.toFirestore`
+      pedig halott kód (ahogy a `user`- és a `stockMovement`-é is)
+
+**Hatókör, és miért nem nagyobb:** az SDK a `toFirestore`-t csak a `setDoc` /
+`addDoc` / `WriteBatch.set` / `Transaction.set` útján hívja — az `updateDoc` és a
+`Transaction.update` **nem** (az `applyFirestoreDataConverter` az első négyben
+szerepel, az utolsó kettőben nem). A ~20 részleges írás a feature-ök `api.ts`-eiben
+ezért nem is fedhető itt, és nem is kell: azokat a `firestore.rules` validálja
+**értékre**, ami az M16 és az M21 munkája volt.
+
+**Mellékes megfigyelés:** az SDK saját típusai már eddig is szétválasztották a két
+esetet (a `toFirestore` overloadolt — options nélkül `WithFieldValue`, options-szal
+`PartialWithFieldValue`), tehát a futásidejű ellenőrzés egy olyan szabályt tükröz,
+amit a TypeScript csendben eddig is kikényszerített.
+
+### Tesztek
+
+- [x] `src/lib/firebase/converters.test.ts` — 19 eset: `id`-levágás, séma-sértés,
+      sentinel-azonosság (`toBe`, nem `toEqual` — egy Timestamp-alakú stub itt
+      1970-et írna a főkönyvbe), merge vs. full ág, és az, hogy egy ismeretlen
+      kulcs **átjut** (ez bizonyítja, hogy a parse ellenőrzés és nem transzformáció)
+
+### Doksi
+
+- [x] `docs/PATTERNS.md` converter-szakasza a tényleges implementációra cserélve.
+      A korábbi példa nem szedte le az `id`-t, tehát ha valaki lemásolja, **eltöri**
+      a `/bills` írást, amit a `firestore.rules` kulcsra pontosan pinel
+- [x] **Ugyanott egy negyedik hamis állítás:** a „Transactional update with
+      `increment`" szakasz *ajánlott mintaként* mutatta a
+      `currentAmount: increment(-required)`-et — amit a gyökér `CLAUDE.md` §5 az
+      M21 óta kifejezetten **tilt** (a főkönyvnek `balanceAfter` kell). Átírva
+      olvasd–számold–írd mintára a főkönyvi sorral együtt
+- [x] `docs/DECISIONS.md`: egy bejegyzés a check-vs-transform döntésről, a sentinel
+      kezeléséről, a mindig-dobásról és a converter/rules határvonalról
+- [x] Gyökér `CLAUDE.md` §5: az állítás igaz lett, de a határa kimondva

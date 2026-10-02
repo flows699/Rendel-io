@@ -4,28 +4,70 @@
 
 ### Typed Firestore converter
 
+All ten converters come from one factory in `lib/firebase/converters.ts`. Both
+directions parse with the same schema, but they are not symmetric — three details
+are load-bearing:
+
 ```ts
-// lib/firebase/converters.ts
-export const orderConverter: FirestoreDataConverter<Order> = {
-  toFirestore: (order) => OrderSchema.parse(order),
-  fromFirestore: (snap) => OrderSchema.parse({ id: snap.id, ...snap.data() }),
-};
+function makeConverter<T extends { id: string }>(schema: DocSchema<T>, what: string) {
+  const writeSchema = schema.omit({ id: true });     // built once per converter
+  const mergeSchema = writeSchema.partial();
+
+  return {
+    toFirestore(data, options?) {
+      const { id: _id, ...rest } = data as Record<string, unknown>;
+      const isMerge = options !== undefined && (options.merge === true || 'mergeFields' in options);
+      const result = (isMerge ? mergeSchema : writeSchema).safeParse(stubSentinels(rest));
+      if (!result.success) throw new Error(`${what}: invalid document write\n…`);
+      return rest;                                   // the raw object, not result.data
+    },
+    fromFirestore: (snap) => schema.parse({ id: snap.id, ...snap.data() }),
+  };
+}
 ```
 
-Zod is the runtime gatekeeper. Bad data in Firestore (from an old version, bad migration) fails loudly at the boundary, not deep in component code.
+1. **`id` is stripped on write.** It lives in the document path, not the body, and
+   `firestore.rules` pins `/bills` and `/ingredients` key by key — an extra `id`
+   field is rejected outright.
+2. **A `serverTimestamp()` sentinel cannot satisfy `TimestampSchema`** (it has no
+   `seconds`/`nanoseconds`), so `stubSentinels` swaps each `FieldValue` for a
+   Timestamp-shaped stub **in the parse input only**, top level only.
+3. **The write parse is a check, not a transform** — hence `rest` rather than
+   `result.data`. The real sentinel must reach Firestore, and `z.object()` strips
+   unknown keys, so returning the parsed copy would silently drop data.
 
-### Transactional update with `increment`
+Zod is the runtime gatekeeper in both directions. Bad data in Firestore (old
+version, bad migration) fails loudly at the read boundary; a write that does not
+match its own schema throws before it leaves the client.
+
+**What the converter does not cover**: `updateDoc` and `Transaction.update`. The
+SDK runs `toFirestore` only for `setDoc` / `addDoc` / `WriteBatch.set` /
+`Transaction.set`, so the partial updates in `features/*/api.ts` are validated by
+value in `firestore.rules` instead. See `docs/DECISIONS.md` (2026-10-02).
+
+### Transactional stock update — read, compute, write the balance
 
 ```ts
 await runTransaction(db, async (tx) => {
   const ingSnap = await tx.get(ingredientRef);
-  const ing = ingSnap.data();
+  const ing = IngredientSchema.parse({ id: ingSnap.id, ...ingSnap.data() });
   if (ing.currentAmount < required) throw new InsufficientStockError();
-  tx.update(ingredientRef, { currentAmount: increment(-required) });
+
+  const balanceAfter = ing.currentAmount - required;
+  tx.update(ingredientRef, { currentAmount: balanceAfter });
+  tx.create(movementRef, { ingredientId: ing.id, delta: -required, balanceAfter, /* … */ });
 });
 ```
 
-`increment()` is atomic at the server level. Use it inside transactions when you also need to validate a precondition.
+**Do not use `increment()` on stock.** It is atomic at the server level, but it
+never tells you the resulting value, and `/stockMovements` stores `balanceAfter`
+so the ledger self-checks without a join. Read the document inside the
+transaction, compute the new balance, write it explicitly, and append the ledger
+row in the same transaction. Stock may only move this way, and only from
+`completeOrderItem`, `adjustStock` and `reverseOrderItem` — see the hard rules in
+the root `CLAUDE.md` §5.
+
+`increment()` remains fine for fields no ledger tracks.
 
 ### Listening to a subcollection across all parents
 

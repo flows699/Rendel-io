@@ -90,7 +90,7 @@ These apply in **every** part of the codebase. Violations are bugs, not stylisti
 - **Stock amounts are integers in the ingredient's `baseUnit`.** Same reason as integer HUF: the ledger invariant is only exact over integers.
 - **Recipe amounts are stored in the ingredient's `baseUnit`** (`ml`, `g`, or `piece`). UI converts cl/dl to ml before saving.
 - **Snapshot price and name on `OrderItem` at order time.** Product price changes never affect existing orders.
-- **All Firestore writes go through typed converters** with Zod parsing. Never `setDoc(ref, raw)`.
+- **Every `setDoc` / `addDoc` / `tx.set` goes through a typed converter** and is Zod-parsed on the way out — never `setDoc(ref, raw)`. The SDK does not run `toFirestore` for `updateDoc` / `tx.update`, so those partial writes are validated **by value** in `firestore.rules` instead; that is the boundary, not an oversight. See `docs/DECISIONS.md` (2026-10-02).
 - **Timestamps are written with `serverTimestamp()`**, never `new Date()` from the client.
 
 ### Workflow
