@@ -578,9 +578,13 @@ Kiindulás: a készlet **öt** ponton mozdulhatott, és egyik sem hagyott nyomot
 **Állapot:** `npm run test:all` zöld — **179 unit** (volt 165) + **91 rules** (volt 78)
 + **88 integrációs** (volt 61). `npm run lint` 0 warning, `npm run build` hibátlan.
 
-**Deploy kell:** `firestore:indexes` (a `stockMovements` index) és `firestore:rules` —
-**de a rules csak a frontend deployjával együtt**, különben az élesben futó régi
-bundle `refillIngredient`-je permission-denied-be fut.
+**Deploy megtörtént (2026-10-02):** functions → hosting → rules → indexes, ebben a
+sorrendben (a rules utoljára, különben az élesben futó régi bundle
+`refillIngredient`-je permission-denied-be futott volna). A projekt közben
+visszakerült a Blaze csomagra — enélkül a functions deploy nem megy, és **az
+`openOrder` + `settleBill` az M16 óta sosem volt élesben**; most felkerültek.
+Az `onIngredientUpdate` törölve élesben is. Artifact Registry takarítási szabály:
+1 nap.
 
 **Hátralévő:** converter írás-validáció (`toFirestore` ma nem parse-ol) és a
 `docs/TESTING.md`-ben megnevezett 3 komponensteszt (a régi terv D blokkja),
