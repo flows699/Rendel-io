@@ -635,6 +635,17 @@ describe('/orders/{id}/items', () => {
     )
   })
 
+  it('waiter cannot rewrite priceHufSnapshot while marking served', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore()
+        .doc('orders/o1/items/item3b')
+        .set({ status: 'ready', quantity: 2, priceHufSnapshot: 700 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/item3b').update({ status: 'served', priceHufSnapshot: 1 }),
+    )
+  })
+
   // ── per-unit bill splitting: shrinking quantity + billId on served items ──
   //
   // createBill/releaseBill (src/features/billing/api.ts) never write billId and

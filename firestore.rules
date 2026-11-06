@@ -147,9 +147,12 @@ service cloud.firestore {
           request.resource.data.quantity is int &&
           request.resource.data.quantity > 0
         ) || (
-          // Waiter/admin marks a ready item as served when delivered to the table
+          // Waiter/admin marks a ready item as served when delivered to the table.
+          // Status only: stock is already deducted, so a rewritten price or
+          // quantity here would bill less than what left the bar.
           isOneOf(['waiter', 'admin']) &&
           resource.data.status == 'ready' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
           request.resource.data.status == 'served'
         ) || (
           // Split step 1: attach a not-yet-billed served line to a new bill.
