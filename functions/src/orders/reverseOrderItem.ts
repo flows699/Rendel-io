@@ -22,15 +22,16 @@ const Input = z.object({
  * (remake) or 'cancelled' (write-off).
  *
  * **The quantity comes from the ledger, not from the recipe.** Inside the
- * transaction we query the item's own stockMovements and negate its 'sale'
- * rows. Three reasons:
+ * transaction we query the item's own stockMovements and give back the
+ * negative of their net delta per ingredient. Three reasons:
  *
  * 1. Correctness. If the recipe was edited between the completion and the
  *    reversal, recomputing it returns the wrong amount and the ledger breaks
  *    silently. Negating the actual rows returns exactly what was taken, by
  *    construction.
- * 2. Idempotence for free. The same query finds an existing 'reversal' row, so
- *    a second call is refused without an extra flag field on the item.
+ * 2. Idempotence for free. The same query includes earlier 'reversal' rows, so
+ *    once the net is zero a further call is refused without a flag field on
+ *    the item — while a remade item (sale / reversal / sale) still owes one.
  * 3. It is the third instance of the architecture argument the thesis already
  *    makes — the client SDK cannot run a query inside a transaction, the Admin
  *    SDK can. openOrder and settleBill exist for the same reason.
@@ -94,34 +95,38 @@ export const reverseOrderItem = onCall(async (request) => {
       const rowsSnap = await tx.get(movements.where('orderItemId', '==', itemId))
       const rows = rowsSnap.docs.map((d) => parseDoc(StockMovementSchema, d, 'egy készletmozgás'))
 
-      if (rows.some((r) => r.reason === 'reversal')) {
+      // Net per ingredient, not "any reversal row exists": a remade item has
+      // sale / reversal / sale, and the second sale is still owed back.
+      const net = new Map<string, number>()
+      for (const r of rows) net.set(r.ingredientId, (net.get(r.ingredientId) ?? 0) + r.delta)
+      const owed = [...net].filter(([, sum]) => sum < 0)
+
+      // A product without a recipe has no rows at all: nothing to give back,
+      // the loop writes nothing and the status still flips.
+      if (rows.length > 0 && owed.length === 0) {
         throw new HttpsError('failed-precondition', 'A tétel készlete már vissza lett vezetve')
       }
 
-      const sales = rows.filter((r) => r.reason === 'sale')
-
-      // A product without a recipe has no sale rows: the loop writes nothing
-      // and the status still flips. No separate branch needed.
       const ingredientSnaps = await Promise.all(
-        sales.map((row) => tx.get(firestore.doc(`ingredients/${row.ingredientId}`))),
+        owed.map(([ingredientId]) => tx.get(firestore.doc(`ingredients/${ingredientId}`))),
       )
 
-      sales.forEach((row, idx) => {
+      owed.forEach(([ingredientId, sum], idx) => {
         const snap = ingredientSnaps[idx]!
         if (!snap.exists) {
           throw new HttpsError('failed-precondition', 'A mozgás ismeretlen alapanyagra hivatkozik', {
-            ingredientId: row.ingredientId,
+            ingredientId,
           })
         }
-        // Re-read the level rather than trusting row.balanceAfter, which is
+        // Re-read the level rather than trusting a row's balanceAfter, which is
         // historical: other sales and refills have happened since.
         const ingredient = parseDoc(IngredientSchema, snap, 'egy alapanyag')
-        const delta = -row.delta
+        const delta = -sum
         const balanceAfter = ingredient.currentAmount + delta
 
         tx.update(snap.ref, { currentAmount: balanceAfter })
         tx.create(movements.doc(), {
-          ingredientId: row.ingredientId,
+          ingredientId,
           delta,
           balanceAfter,
           reason: 'reversal',

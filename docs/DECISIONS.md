@@ -217,6 +217,9 @@ reason, and three instances argue a principle much better than two.
 and `BILL_TOTAL_MISMATCH` protect — a bill's total must not drift from its
 documents), nor can a `served` one. The ingredient level is re-read rather than
 taken from the sale row's `balanceAfter`, which is historical.
+*Amended 2026-11-06*: the refusal is "net delta per ingredient is already
+zero", not "a `reversal` row exists" — otherwise sale / reversal / sale could
+never be reversed again and the second sale's stock was lost.
 
 ---
 

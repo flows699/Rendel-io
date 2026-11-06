@@ -143,6 +143,23 @@ describe('reverseOrderItem', () => {
     expect(reasons).toEqual(['reversal', 'sale', 'sale'])
   })
 
+  it('a remake that breaks again is reversed again: sale / reversal / sale / reversal', async () => {
+    await seedMojito()
+    await signInAs('bartender')
+    await completeFn({ orderId: 'o1', itemId: 'item1' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'new' })
+    await completeFn({ orderId: 'o1', itemId: 'item1' })
+    expect(await stock()).toBe(160)
+
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' })
+
+    expect(await stock()).toBe(200)
+    expect(await itemStatus()).toBe('cancelled')
+    const rows = await movements()
+    expect(rows.map((r) => r['reason']).sort()).toEqual(['reversal', 'reversal', 'sale', 'sale'])
+    expect(rows.filter((r) => r['reason'] === 'reversal').map((r) => r['delta'])).toEqual([40, 40])
+  })
+
   // Idempotence comes out of the same query that finds the sale rows: no flag
   // field on the item is needed.
   it('a second reversal is refused and writes no second row', async () => {

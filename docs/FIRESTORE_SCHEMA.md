@@ -134,8 +134,9 @@ Who writes which reason:
 | `reversal` | `reverseOrderItem` | opposite of the `sale` row it negates |
 
 A product with no recipe is not stock-tracked and writes **no** row — not a
-zero-delta one. `reverseOrderItem` reads the item's own `sale` rows rather
-than recomputing the recipe, so a recipe edited in between cannot corrupt the
+zero-delta one. `reverseOrderItem` gives back the negative of the item's own net ledger delta
+per ingredient (so a remade item can be reversed again) rather than
+recomputing the recipe, so a recipe edited in between cannot corrupt the
 ledger; see `docs/DECISIONS.md`.
 
 There is deliberately no `ingredientNameSnapshot`. Unlike `priceHufSnapshot`,
