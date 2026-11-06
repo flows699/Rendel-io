@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -18,7 +19,7 @@ import {
   defaultDisplayUnit,
   type DisplayUnit,
 } from '@/lib/units'
-import type { Product } from '@shared/types/firestore'
+import { RecipeSchema, type Product } from '@shared/types/firestore'
 import { deleteRecipe, saveRecipe } from '../api'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { useRecipe } from '../hooks/useRecipe'
@@ -93,17 +94,32 @@ export function RecipeEditor({ product, onClose }: Props) {
   }
 
   async function handleSave() {
+    const draft = {
+      id: product.id,
+      productId: product.id,
+      ingredients: rows.map((row) => ({
+        ingredientId: row.ingredientId,
+        amount: convertToBaseUnit(row.displayAmount, row.displayUnit),
+      })),
+    }
+    const parsed = RecipeSchema.safeParse(draft)
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      // Path ['ingredients'] is the duplicate check, whose message is ours; a
+      // per-row issue carries Zod's English text, so it gets a generic one.
+      toast.error(
+        issue?.path.length === 1 ? issue.message : 'Minden mennyiség legyen pozitív egész szám',
+      )
+      return
+    }
+
     setSaving(true)
     try {
-      await saveRecipe({
-        id: product.id,
-        productId: product.id,
-        ingredients: rows.map((row) => ({
-          ingredientId: row.ingredientId,
-          amount: convertToBaseUnit(row.displayAmount, row.displayUnit),
-        })),
-      })
+      await saveRecipe(draft)
       onClose()
+    } catch (err) {
+      console.error(err)
+      toast.error('Hiba a receptúra mentésekor')
     } finally {
       setSaving(false)
     }

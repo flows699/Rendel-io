@@ -222,6 +222,32 @@ describe('completeOrderItem', () => {
     expect(itemSnap.data()?.status).toBe('new')
   })
 
+  // Two rows for one ingredient used to compute both balances from the same
+  // snapshot: the doc write kept only one deduction, the ledger got two rows,
+  // and sum(delta) == currentAmount broke without any error.
+  it('recipe listing an ingredient twice — refuses instead of drifting the ledger', async () => {
+    await seedHappyPath()
+    await adminFirestore().doc('recipes/mojito').set({
+      id: 'mojito', productId: 'mojito',
+      ingredients: [
+        { ingredientId: 'rum', amount: 40 },
+        { ingredientId: 'rum', amount: 20 },
+      ],
+    })
+    await signInAs('bartender')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/internal',
+    })
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(200)
+    const movements = await adminFirestore().collection('stockMovements').get()
+    expect(movements.size).toBe(0)
+    const itemSnap = await adminFirestore().doc('orders/o1/items/item1').get()
+    expect(itemSnap.data()?.status).toBe('new')
+  })
+
   // A malformed ingredient doc used to evaluate `undefined < needed` as false,
   // pass the sufficiency check and land as increment(NaN).
   it('ingredient without currentAmount — refuses instead of writing NaN', async () => {

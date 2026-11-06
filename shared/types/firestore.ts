@@ -124,7 +124,13 @@ export type RecipeIngredient = z.infer<typeof RecipeIngredientSchema>
 export const RecipeSchema = z.object({
   id: z.string(),
   productId: z.string(),
-  ingredients: z.array(RecipeIngredientSchema),
+  // On the field, not the object: makeConverter calls .omit(), which Zod 4
+  // refuses on an object carrying refinements. A repeated ingredient makes
+  // completeOrderItem deduct once but write two ledger rows.
+  ingredients: z.array(RecipeIngredientSchema).refine(
+    (rows) => new Set(rows.map((r) => r.ingredientId)).size === rows.length,
+    { message: 'Egy alapanyag csak egyszer szerepelhet a receptúrában' },
+  ),
 })
 export type Recipe = z.infer<typeof RecipeSchema>
 
