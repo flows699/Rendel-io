@@ -111,7 +111,9 @@ service cloud.firestore {
       // Only the lifecycle fields may move. The bartender never writes an order
       // header (the bar only touches item statuses), and nothing may rewrite
       // waiterId/tableId after creation.
+      // closed/cancelled are final: reopening one could give a table two open orders.
       allow update: if isOneOf(['waiter', 'admin']) &&
+                       resource.data.status == 'open' &&
                        request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['status', 'updatedAt']) &&
                        request.resource.data.status in ['open', 'closed', 'cancelled'];

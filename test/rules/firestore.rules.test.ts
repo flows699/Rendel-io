@@ -420,6 +420,15 @@ describe('/orders', () => {
     )
   })
 
+  it('waiter cannot reopen a closed order', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'closed' })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1').update({ status: 'open', updatedAt: null }),
+    )
+  })
+
   it('waiter cannot reassign an order to another waiter', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'open' })
