@@ -77,8 +77,10 @@ export const settleBill = onCall(async (request) => {
       const siblingBills = await tx.get(
         firestore.collection('bills').where('orderId', '==', orderId),
       )
-      const servedItems = await tx.get(
-        firestore.collection(`orders/${orderId}/items`).where('status', '==', 'served'),
+      const liveItems = await tx.get(
+        firestore
+          .collection(`orders/${orderId}/items`)
+          .where('status', 'in', ['new', 'in_progress', 'ready', 'served']),
       )
 
       const settingsSnap =
@@ -144,10 +146,11 @@ export const settleBill = onCall(async (request) => {
 
       // The bill being settled right now counts as paid.
       const allPaid = siblingBills.docs.every((d) => d.id === billId || d.get('paid') === true)
-      // A served line with no billId is revenue nobody has asked for yet:
-      // freeing the table would strand it. Queried here because `billId`
-      // missing is not something Firestore can filter on server-side.
-      const unbilledRemains = servedItems.docs.some((d) => !d.get('billId'))
+      // Any non-cancelled line with no billId is revenue nobody has asked for
+      // yet — including a round still at the bar, which the bar board drops
+      // once the order closes. Queried here because `billId` missing is not
+      // something Firestore can filter on server-side.
+      const unbilledRemains = liveItems.docs.some((d) => !d.get('billId'))
 
       // ── writes ──────────────────────────────────────────────────────────
       tx.update(billRef, {

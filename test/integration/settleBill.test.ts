@@ -6,7 +6,7 @@
  * can express:
  *
  *  - the table is freed only when every bill of the order is paid AND no
- *    served item is left unbilled. The old client code collected the sibling
+ *    non-cancelled item is left unbilled. The old client code collected the sibling
  *    bill ids *before* the transaction, so a bill created in between was
  *    simply absent from the check.
  *  - a bill's totalHuf is recomputed from the item documents it references,
@@ -274,6 +274,27 @@ describe('settleBill', () => {
 
     const bill = await adminDb().doc(`bills/${billId}`).get()
     expect(bill.get('paid')).toBe(true)
+    const table = await adminDb().doc(`tables/${TABLE_ID}`).get()
+    expect(table.get('status')).toBe('occupied')
+  })
+
+  // A second round still at the bar is not served yet, but it is unbilled
+  // revenue all the same: closing the order would drop it off the bar board.
+  it('does not free the table while an item is still at the bar', async () => {
+    await seedOccupiedTable(1)
+    await adminDb().doc(`orders/${ORDER_ID}/items/beer1`).set({
+      productId: 'prod-beer', productNameSnapshot: 'Sör',
+      priceHufSnapshot: 800, quantity: 1, status: 'ready', createdAt: null,
+    })
+    const billId = await seedBill(['beer0'])
+    await signInAs('waiter')
+
+    await settleHuf(billId, 800)
+
+    const bill = await adminDb().doc(`bills/${billId}`).get()
+    expect(bill.get('paid')).toBe(true)
+    const order = await adminDb().doc(`orders/${ORDER_ID}`).get()
+    expect(order.get('status')).toBe('open')
     const table = await adminDb().doc(`tables/${TABLE_ID}`).get()
     expect(table.get('status')).toBe('occupied')
   })
