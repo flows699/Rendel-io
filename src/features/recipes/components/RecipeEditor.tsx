@@ -130,6 +130,9 @@ export function RecipeEditor({ product, onClose }: Props) {
     try {
       await deleteRecipe(product.id)
       onClose()
+    } catch (err) {
+      console.error(err)
+      toast.error('Hiba a receptúra törlésekor')
     } finally {
       setSaving(false)
     }
