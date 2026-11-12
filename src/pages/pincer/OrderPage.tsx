@@ -313,7 +313,7 @@ export function OrderPage() {
         </div>
 
         {/* Cart */}
-        <div className="flex w-full shrink-0 flex-col border-t bg-card md:w-72 md:border-l md:border-t-0">
+        <div className="flex w-full shrink-0 flex-col border-t bg-card max-md:max-h-[50%] md:w-72 md:border-l md:border-t-0">
           <div className="border-b p-4">
             <h2 className="font-semibold">
               Rendelés — {visibleItems.length} tétel

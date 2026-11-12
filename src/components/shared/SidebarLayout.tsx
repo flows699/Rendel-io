@@ -54,7 +54,7 @@ export function SidebarLayout({ title, subtitle, homePath, navItems, children }:
   const userName = user?.displayName || user?.email || ''
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex h-dvh bg-background">
       {open && (
         <button
           type="button"
@@ -128,7 +128,7 @@ export function SidebarLayout({ title, subtitle, homePath, navItems, children }:
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <div className="sticky top-0 z-20 flex items-center gap-2 border-b bg-sidebar/90 px-2 py-2 backdrop-blur md:hidden">
           <button
             type="button"
