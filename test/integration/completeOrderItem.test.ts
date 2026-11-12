@@ -392,4 +392,19 @@ describe('completeOrderItem', () => {
     const rumSnap = await adminFirestore().doc('ingredients/rum').get()
     expect(rumSnap.data()?.currentAmount).toBe(30)
   })
+
+  it('an order that is no longer open cannot be completed', async () => {
+    await seedHappyPath()
+    await adminFirestore().doc('orders/o1').update({ status: 'closed' })
+    await signInAs('bartender')
+
+    await expect(callFn({ orderId: 'o1', itemId: 'item1' })).rejects.toMatchObject({
+      code: 'functions/failed-precondition',
+    })
+
+    const rumSnap = await adminFirestore().doc('ingredients/rum').get()
+    expect(rumSnap.data()?.currentAmount).toBe(200)
+    const itemSnap = await adminFirestore().doc('orders/o1/items/item1').get()
+    expect(itemSnap.data()?.status).toBe('new')
+  })
 })

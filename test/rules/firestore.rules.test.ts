@@ -11,7 +11,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
 import { deleteField, serverTimestamp } from 'firebase/firestore'
-import { afterAll, afterEach, beforeAll, describe, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest'
 
 const PROJECT_ID = 'demo-rendel-io'
 const RULES_PATH = path.resolve(__dirname, '../../firestore.rules')
@@ -469,7 +469,9 @@ describe('/orders', () => {
 // ── /orders/{id}/items ────────────────────────────────────────────────────────
 
 describe('/orders/{id}/items', () => {
-  beforeAll(async () => {
+  // beforeEach, not beforeAll: the global afterEach clears Firestore, and the
+  // item create rule reads the parent order.
+  beforeEach(async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
       await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'open' })
     })
@@ -485,6 +487,22 @@ describe('/orders/{id}/items', () => {
   it('waiter can create items', async () => {
     await assertSucceeds(
       ctx('waiter').firestore().doc('orders/o1/items/item1').set({
+        productId: 'p1',
+        productNameSnapshot: 'Beer',
+        priceHufSnapshot: 700,
+        quantity: 1,
+        status: 'new',
+        createdAt: null,
+      }),
+    )
+  })
+
+  it('waiter cannot create an item on a closed order', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1').set({ tableId: 't1', waiterId: 'w1', status: 'closed' })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/late').set({
         productId: 'p1',
         productNameSnapshot: 'Beer',
         priceHufSnapshot: 700,

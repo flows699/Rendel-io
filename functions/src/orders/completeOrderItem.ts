@@ -5,7 +5,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { z } from 'zod'
 import { requireRole } from '../auth'
 import { parseDoc } from '../parse'
-import { IngredientSchema, OrderItemSchema, RecipeSchema } from '../shared'
+import { IngredientSchema, OrderItemSchema, OrderSchema, RecipeSchema } from '../shared'
 
 const Input = z.object({
   orderId: z.string().min(1),
@@ -29,10 +29,21 @@ export const completeOrderItem = onCall(async (request) => {
   try {
     await firestore.runTransaction(async (tx) => {
       const itemRef = firestore.doc(`orders/${orderId}/items/${itemId}`)
-      const itemSnap = await tx.get(itemRef)
+      const orderRef = firestore.doc(`orders/${orderId}`)
+
+      const [itemSnap, orderSnap] = await Promise.all([tx.get(itemRef), tx.get(orderRef)])
 
       if (!itemSnap.exists) {
         throw new HttpsError('not-found', 'A tétel nem található')
+      }
+      if (!orderSnap.exists) {
+        throw new HttpsError('not-found', 'A rendelés nem található')
+      }
+
+      // Stock taken for an item on a closed order is never billed.
+      const order = parseDoc(OrderSchema, orderSnap, 'a rendelés')
+      if (order.status !== 'open') {
+        throw new HttpsError('failed-precondition', 'A rendelés már lezárult')
       }
 
       // Defence in depth against a forged quantity, checked on the raw field

@@ -136,7 +136,10 @@ service cloud.firestore {
         // a waiter could in principle fabricate a `served` item with a made-up
         // price, but this never touches stock (completeOrderItem never runs on
         // it) and only inflates a bill, not steals inventory.
+        // An item added after the last bill settled would be made, deduct
+        // stock, and never be billed.
         allow create: if isOneOf(['waiter', 'admin']) &&
+                         get(/databases/$(db)/documents/orders/$(orderId)).data.status == 'open' &&
                          request.resource.data.quantity is int &&
                          request.resource.data.quantity > 0 &&
                          request.resource.data.priceHufSnapshot is int &&
