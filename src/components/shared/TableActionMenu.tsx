@@ -150,8 +150,10 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
           </DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-2 py-2">
-          {/* Reservation: only for non-occupied tables */}
-          {table.status !== 'occupied' && (
+          {/* Reservation: admin only — firestore.rules let a waiter clear a
+              reservation but never write one (DECISIONS.md 2026-09-20), so for
+              a waiter this button could only fail. Waiters clear via "Asztal felszabadítása". */}
+          {role === 'admin' && table.status !== 'occupied' && (
             <Button
               variant="outline"
               className="h-12 w-full justify-start text-base"

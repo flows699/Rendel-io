@@ -66,7 +66,8 @@ export function ReservationDialog({ table, onClose }: Props) {
     try {
       await reserveTable(table.id, reservation)
       onClose()
-    } catch {
+    } catch (err) {
+      console.error('reserveTable failed', err)
       toast.error('Hiba a foglalás mentésekor')
     }
   }
@@ -75,7 +76,8 @@ export function ReservationDialog({ table, onClose }: Props) {
     try {
       await freeTable(table.id)
       onClose()
-    } catch {
+    } catch (err) {
+      console.error('freeTable failed', err)
       toast.error('Hiba a foglalás törlésekor')
     }
   }
