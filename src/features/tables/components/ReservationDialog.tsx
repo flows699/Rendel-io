@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import type { Reservation, Table } from '@shared/types/firestore'
-import { clearReservation, reserveTable } from '../api'
+import { freeTable, reserveTable } from '../api'
 
 const schema = z.object({
   guestName: z.string().min(1, 'Vendég neve kötelező').max(100),
@@ -73,7 +73,7 @@ export function ReservationDialog({ table, onClose }: Props) {
 
   async function handleClear() {
     try {
-      await clearReservation(table.id)
+      await freeTable(table.id)
       onClose()
     } catch {
       toast.error('Hiba a foglalás törlésekor')

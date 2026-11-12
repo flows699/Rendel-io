@@ -104,10 +104,6 @@ export async function updateTableFreeingOrder(
   })
 }
 
-export function clearReservation(id: string) {
-  return freeTable(id)
-}
-
 /** Only call when table.status !== 'occupied' */
 export function deleteTable(id: string) {
   return deleteDoc(doc(db, 'tables', id))
