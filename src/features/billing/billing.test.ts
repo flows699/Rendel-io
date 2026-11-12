@@ -3,8 +3,6 @@ import type { Bill, OrderItem } from '@shared/types/firestore'
 import type { Timestamp } from 'firebase/firestore'
 import {
   aggregateBillsByPeriod,
-  calcItemsTotal,
-  calcItemTotal,
   calcSelectionTotal,
   calcTipFromPercent,
   calcTotalTips,
@@ -45,36 +43,6 @@ function makeBill(overrides: Partial<Bill> = {}): Bill {
     ...overrides,
   }
 }
-
-describe('calcItemTotal', () => {
-  it('price × 1', () => expect(calcItemTotal(1500, 1)).toBe(1500))
-  it('price × quantity', () => expect(calcItemTotal(1500, 3)).toBe(4500))
-  it('zero price', () => expect(calcItemTotal(0, 5)).toBe(0))
-  it('quantity = 0', () => expect(calcItemTotal(1500, 0)).toBe(0))
-})
-
-describe('calcItemsTotal', () => {
-  it('empty list returns 0', () => expect(calcItemsTotal([])).toBe(0))
-  it('single item', () => expect(calcItemsTotal([makeItem()])).toBe(1500))
-  it('multiple items of different prices', () => {
-    const items = [
-      makeItem({ priceHufSnapshot: 1500, quantity: 2 }),
-      makeItem({ id: 'item-2', priceHufSnapshot: 2000, quantity: 1 }),
-    ]
-    expect(calcItemsTotal(items)).toBe(5000)
-  })
-  it('bill splitting — two groups sum to total', () => {
-    const groupA = [
-      makeItem({ id: 'a1', priceHufSnapshot: 1500, quantity: 1 }),
-      makeItem({ id: 'a2', priceHufSnapshot: 2000, quantity: 1 }),
-    ]
-    const groupB = [
-      makeItem({ id: 'b1', priceHufSnapshot: 1000, quantity: 2 }),
-    ]
-    const all = [...groupA, ...groupB]
-    expect(calcItemsTotal(groupA) + calcItemsTotal(groupB)).toBe(calcItemsTotal(all))
-  })
-})
 
 describe('groupUnassignedItems', () => {
   it('empty input returns empty', () => {
@@ -183,7 +151,7 @@ describe('calcSelectionTotal', () => {
     const groups = groupUnassignedItems(items)
     const billATotal = calcSelectionTotal(groups, { [groups[0]!.key]: 1 })
     const billBTotal = calcSelectionTotal(groups, { [groups[0]!.key]: 2 })
-    expect(billATotal + billBTotal).toBe(calcItemsTotal(items))
+    expect(billATotal + billBTotal).toBe(1500 * 3)
   })
 })
 
