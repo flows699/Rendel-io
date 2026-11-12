@@ -6,6 +6,7 @@ import { openOrderForTable, useActiveOrder, useOrderItems } from '@/features/ord
 import { ReservationDialog, TableDialog, freeTable } from '@/features/tables'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import {
   Dialog,
   DialogContent,
@@ -162,11 +163,13 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
 
           {/* Open / create order: always */}
           <Button
-            className="h-12 w-full justify-start text-base"
+            className={cn('h-12 w-full justify-start text-base', loading && 'animate-pulse')}
             disabled={loading}
             onClick={handleOpenOrder}
           >
-            {table.status === 'occupied' ? '🍽️ Rendelés megnyitása' : '🍽️ Új rendelés'}
+            {loading
+              ? table.status === 'occupied' ? '⏳ Rendelés betöltése…' : '⏳ Asztal megnyitása…'
+              : table.status === 'occupied' ? '🍽️ Rendelés megnyitása' : '🍽️ Új rendelés'}
           </Button>
 
           {/* Issue bill: only for occupied tables */}
@@ -174,6 +177,7 @@ export function TableActionMenu({ table, onClose, tablesBasePath }: Props) {
             <Button
               variant="outline"
               className="h-12 w-full justify-start text-base"
+              disabled={loading}
               onClick={() => setView('bill')}
             >
               🧾 Számla kiállítása
