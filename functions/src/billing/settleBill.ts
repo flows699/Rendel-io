@@ -8,6 +8,7 @@ import { parseDoc } from '../parse'
 import {
   BillSchema,
   OrderItemSchema,
+  OrderSchema,
   PaymentCurrencySchema,
   SETTINGS_DOC_ID,
   SettingsSchema,
@@ -66,9 +67,22 @@ export const settleBill = onCall(async (request) => {
         throw new HttpsError('failed-precondition', 'A számla már ki van egyenlítve')
       }
 
-      // orderId and tableId come from the bill, never from the caller: the
-      // old client code took an orderId parameter it had already read.
-      const { orderId, tableId } = bill
+      // orderId comes from the bill, never from the caller: the old client
+      // code took an orderId parameter it had already read.
+      const { orderId } = bill
+
+      // The table comes from the order, not the bill: the browser writes the
+      // bill and the rules cannot tie its tableId to the order, while the
+      // order's tableId is frozen at creation by openOrder.
+      const orderSnap = await tx.get(firestore.doc(`orders/${orderId}`))
+      if (!orderSnap.exists) {
+        throw new HttpsError('not-found', 'A rendelés nem található')
+      }
+      const order = parseDoc(OrderSchema, orderSnap, 'a rendelés')
+      if (order.status !== 'open') {
+        throw new HttpsError('failed-precondition', 'A rendelés már le van zárva')
+      }
+      const { tableId } = order
 
       const itemSnaps = await Promise.all(
         bill.itemIds.map((id) => tx.get(firestore.doc(`orders/${orderId}/items/${id}`))),

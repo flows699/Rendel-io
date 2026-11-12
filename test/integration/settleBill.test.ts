@@ -331,15 +331,35 @@ describe('settleBill', () => {
     ).rejects.toMatchObject({ code: 'functions/failed-precondition' })
   })
 
-  it('reads the order and table from the bill, not from the caller', async () => {
+  // The browser writes the bill and the rules cannot tie its tableId to the
+  // order, so a forged tableId must not decide which table is freed.
+  it('frees the order\'s table, not the one a forged bill names', async () => {
     await seedOccupiedTable(1)
+    await adminDb().doc('tables/t7').set({
+      number: 7, capacity: 4, shape: 'rect', status: 'occupied', reservation: null,
+    })
     const billId = await seedBill(['beer0'])
+    await adminDb().doc(`bills/${billId}`).update({ tableId: 't7' })
     await signInAs('waiter')
 
-    // Nothing in the input names an order or a table; both come from the doc.
     await settleHuf(billId, 800)
 
-    const table = await adminDb().doc(`tables/${TABLE_ID}`).get()
-    expect(table.get('status')).toBe('free')
+    const realTable = await adminDb().doc(`tables/${TABLE_ID}`).get()
+    expect(realTable.get('status')).toBe('free')
+    const otherTable = await adminDb().doc('tables/t7').get()
+    expect(otherTable.get('status')).toBe('occupied')
+  })
+
+  it('refuses to settle a bill on a closed order', async () => {
+    await seedOccupiedTable(1)
+    const billId = await seedBill(['beer0'])
+    await adminDb().doc(`orders/${ORDER_ID}`).update({ status: 'closed' })
+    await signInAs('waiter')
+
+    await expect(settleHuf(billId, 800)).rejects.toMatchObject({
+      code: 'functions/failed-precondition',
+    })
+    const bill = await adminDb().doc(`bills/${billId}`).get()
+    expect(bill.get('paid')).toBe(false)
   })
 })

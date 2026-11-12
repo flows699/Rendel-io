@@ -65,6 +65,9 @@ nothing here can check that a bill's `totalHuf` matches the items it
 references. A waiter can therefore write a forged total — and `settleBill`
 recomputes it from those item documents and refuses to settle a bill that
 disagrees (`BILL_TOTAL_MISMATCH`). The forged bill is never worth anything.
+The same goes for the bill's `tableId`: `settleBill` frees the table named by
+the order (frozen at creation), never the one the bill names, and refuses a
+bill whose order is no longer open.
 
 ## Critical: writes denied here must happen via Cloud Functions
 
