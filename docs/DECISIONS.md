@@ -6,6 +6,14 @@ Append-only log of significant architecture and design decisions. Each entry hel
 
 ---
 
+### 2026-11-12 — An item's `billId` must name a bill that lists it
+**Context**: the attach rule accepted any string as `billId`, and item create ignored it. An item pointed at a nonexistent bill looked billed: it left the billing screen and no bill could ever collect for it.
+**Decision**: on attach, and on create whenever `billId` is present, the rule `getAfter`s the bill and requires `orderId` to match and `itemIds` to contain this item.
+**Alternatives considered**: `exists()` (still allows an unrelated real bill); `get()` (cannot see the bill createBill writes in the same transaction); moving attach into a Cloud Function (rules can express it).
+**Consequences**: one extra document read per attached item. A forged bill that lists the item still passes this rule, but settleBill refuses it because its total disagrees with its items.
+
+---
+
 ### 2026-10-02 — The write side of the converters validates, as a check and not a transform
 
 **Context**: the root `CLAUDE.md` §5 has claimed from the start that *"all

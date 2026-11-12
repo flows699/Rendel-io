@@ -121,6 +121,16 @@ service cloud.firestore {
 
       match /items/{itemId} {
         allow read:   if isSignedIn();
+
+        // getAfter, not get: createBill writes the bill in the same transaction,
+        // and only getAfter sees it. Without this an item could point at a bill
+        // that doesn't exist (or doesn't list it) — it would look billed, drop
+        // off the billing screen, and no bill could ever collect for it.
+        function billListsThisItem() {
+          let bill = getAfter(/databases/$(db)/documents/bills/$(request.resource.data.billId)).data;
+          return bill.orderId == orderId && bill.itemIds.hasAny([itemId]);
+        }
+
         // NOTE: create is intentionally not price/quantity-constrained beyond
         // this — see docs/DECISIONS.md (2026-07-28) for the accepted tradeoff:
         // a waiter could in principle fabricate a `served` item with a made-up
@@ -131,7 +141,9 @@ service cloud.firestore {
                          request.resource.data.quantity > 0 &&
                          request.resource.data.priceHufSnapshot is int &&
                          request.resource.data.priceHufSnapshot > 0 &&
-                         request.resource.data.status in ['new', 'served'];
+                         request.resource.data.status in ['new', 'served'] &&
+                         (!('billId' in request.resource.data) ||
+                          (request.resource.data.billId is string && billListsThisItem()));
 
         // Bartender cannot directly set status='ready' — must use completeOrderItem function.
         // Waiter can mark a 'ready' item as 'served' when delivered to the table.
@@ -164,7 +176,8 @@ service cloud.firestore {
           resource.data.status == 'served' &&
           !('billId' in resource.data) &&
           request.resource.data.diff(resource.data).affectedKeys() == ['billId'].toSet() &&
-          request.resource.data.billId is string
+          request.resource.data.billId is string &&
+          billListsThisItem()
         ) || (
           // Split step 2: shrink the UNBILLED remainder left behind by a partial
           // split (számlabontás). Frozen once billed — a doc that already carries

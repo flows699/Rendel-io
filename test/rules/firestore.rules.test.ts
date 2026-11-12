@@ -663,12 +663,42 @@ describe('/orders/{id}/items', () => {
   // branches. A doc that already carries billId is frozen: its quantity can never
   // be touched again, so a bill's totalHuf can never drift from the docs it cites.
 
-  it('waiter can attach an unbilled served item to a bill (billId-only)', async () => {
+  it('waiter can attach an unbilled served item to a bill that lists it (billId-only)', async () => {
     await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/bill-real').set({ orderId: 'o1', itemIds: ['split1'], paid: false })
       await env.firestore().doc('orders/o1/items/split1').set({ status: 'served', quantity: 3 })
     })
     await assertSucceeds(
-      ctx('waiter').firestore().doc('orders/o1/items/split1').update({ billId: 'bill-x' }),
+      ctx('waiter').firestore().doc('orders/o1/items/split1').update({ billId: 'bill-real' }),
+    )
+  })
+
+  it('waiter cannot attach a served item to a nonexistent bill', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('orders/o1/items/split1x').set({ status: 'served', quantity: 3 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/split1x').update({ billId: 'bill-x' }),
+    )
+  })
+
+  it('waiter cannot attach a served item to a bill that does not list it', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/bill-other').set({ orderId: 'o1', itemIds: ['someone-else'], paid: false })
+      await env.firestore().doc('orders/o1/items/split1y').set({ status: 'served', quantity: 3 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/split1y').update({ billId: 'bill-other' }),
+    )
+  })
+
+  it("waiter cannot attach a served item to another order's bill", async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/bill-o2').set({ orderId: 'o2', itemIds: ['split1z'], paid: false })
+      await env.firestore().doc('orders/o1/items/split1z').set({ status: 'served', quantity: 3 })
+    })
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/split1z').update({ billId: 'bill-o2' }),
     )
   })
 
@@ -793,6 +823,33 @@ describe('/orders/{id}/items', () => {
         quantity: 2,
         status: 'served',
         createdAt: null,
+      }),
+    )
+  })
+
+  it('waiter can create a split-off item already billed to a bill that lists it', async () => {
+    await testEnv.withSecurityRulesDisabled(async (env) => {
+      await env.firestore().doc('bills/bill-split').set({ orderId: 'o1', itemIds: ['newsplit2'], paid: false })
+    })
+    await assertSucceeds(
+      ctx('waiter').firestore().doc('orders/o1/items/newsplit2').set({
+        productId: 'p1',
+        priceHufSnapshot: 700,
+        quantity: 1,
+        status: 'served',
+        billId: 'bill-split',
+      }),
+    )
+  })
+
+  it('waiter cannot create an item billed to a nonexistent bill', async () => {
+    await assertFails(
+      ctx('waiter').firestore().doc('orders/o1/items/newsplit3').set({
+        productId: 'p1',
+        priceHufSnapshot: 700,
+        quantity: 1,
+        status: 'served',
+        billId: 'bill-ghost',
       }),
     )
   })
