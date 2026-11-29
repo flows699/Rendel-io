@@ -1,6 +1,7 @@
 /**
- * Integration tests for reverseOrderItem — giving back the stock a completed
- * item took, as a remake ('new') or a write-off ('cancelled').
+ * Integration tests for reverseOrderItem — undoing a completed item's sale, as a
+ * remake ('new') or never billed ('cancelled'), with the ingredients either back
+ * on the shelf ('restock') or lost ('waste').
  * Requires Firebase emulators: firebase emulators:exec --only auth,firestore,functions "npm run test:integration"
  */
 import { initializeApp } from 'firebase/app'
@@ -109,7 +110,7 @@ describe('reverseOrderItem', () => {
     await completeFn({ orderId: 'o1', itemId: 'item1' })
     expect(await stock()).toBe(160)
 
-    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' })
 
     expect(await stock()).toBe(200)
     expect(await itemStatus()).toBe('cancelled')
@@ -131,7 +132,7 @@ describe('reverseOrderItem', () => {
     await seedMojito()
     await signInAs('bartender')
     await completeFn({ orderId: 'o1', itemId: 'item1' })
-    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'new' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'new', stock: 'restock' })
     expect(await itemStatus()).toBe('new')
     expect(await stock()).toBe(200)
 
@@ -147,11 +148,11 @@ describe('reverseOrderItem', () => {
     await seedMojito()
     await signInAs('bartender')
     await completeFn({ orderId: 'o1', itemId: 'item1' })
-    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'new' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'new', stock: 'restock' })
     await completeFn({ orderId: 'o1', itemId: 'item1' })
     expect(await stock()).toBe(160)
 
-    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' })
 
     expect(await stock()).toBe(200)
     expect(await itemStatus()).toBe('cancelled')
@@ -166,10 +167,10 @@ describe('reverseOrderItem', () => {
     await seedMojito()
     await signInAs('bartender')
     await completeFn({ orderId: 'o1', itemId: 'item1' })
-    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' })
 
     await expect(
-      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' }),
+      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' }),
     ).rejects.toMatchObject({ code: 'functions/failed-precondition' })
 
     expect(await movements()).toHaveLength(2)
@@ -183,7 +184,7 @@ describe('reverseOrderItem', () => {
     await adminFirestore().doc('orders/o1/items/item1').update({ status: 'served' })
 
     await expect(
-      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' }),
+      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' }),
     ).rejects.toMatchObject({ code: 'functions/failed-precondition' })
     expect(await stock()).toBe(160)
   })
@@ -195,7 +196,7 @@ describe('reverseOrderItem', () => {
     await adminFirestore().doc('orders/o1/items/item1').update({ billId: 'b1' })
 
     await expect(
-      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' }),
+      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' }),
     ).rejects.toMatchObject({ code: 'functions/failed-precondition' })
     expect(await movements()).toHaveLength(1)
   })
@@ -207,7 +208,7 @@ describe('reverseOrderItem', () => {
     await signInAs('waiter')
 
     await expect(
-      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' }),
+      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' }),
     ).rejects.toMatchObject({ code: 'functions/permission-denied' })
   })
 
@@ -222,7 +223,7 @@ describe('reverseOrderItem', () => {
     await signInAs('bartender')
     await completeFn({ orderId: 'o1', itemId: 'item1' })
 
-    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' })
 
     expect(await itemStatus()).toBe('cancelled')
     expect(await movements()).toHaveLength(0)
@@ -242,7 +243,7 @@ describe('reverseOrderItem', () => {
       ingredients: [{ ingredientId: 'rum', amount: 50 }],
     })
 
-    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' })
 
     expect(await stock()).toBe(200)
     expect((await movements()).find((r) => r['reason'] === 'reversal')?.['delta']).toBe(40)
@@ -255,7 +256,59 @@ describe('reverseOrderItem', () => {
     await adminFirestore().doc('orders/o1').update({ status: 'closed' })
 
     await expect(
-      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' }),
+      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' }),
     ).rejects.toMatchObject({ code: 'functions/failed-precondition' })
+  })
+
+  it("'waste' leaves the level alone and pairs the reversal with a waste row", async () => {
+    await seedMojito()
+    await signInAs('bartender')
+    await completeFn({ orderId: 'o1', itemId: 'item1' })
+
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'waste' })
+
+    expect(await stock()).toBe(160)
+    expect(await itemStatus()).toBe('cancelled')
+    const rows = await movements()
+    expect(rows.find((r) => r['reason'] === 'reversal')).toMatchObject({ delta: 40, balanceAfter: 200 })
+    expect(rows.find((r) => r['reason'] === 'waste')).toMatchObject({
+      ingredientId: 'rum',
+      delta: -40,
+      balanceAfter: 160,
+      orderId: 'o1',
+      orderItemId: 'item1',
+    })
+    // The ledger invariant: rows start from an empty ingredient here, so the
+    // seeded 200 is the implicit opening balance.
+    expect(200 + rows.reduce((sum, r) => sum + (r['delta'] as number), 0)).toBe(await stock())
+  })
+
+  // Waste rows are skipped when computing what is still owed; counting them
+  // would hand back the spilled portion on the next reversal.
+  it('a spilled drink remade and then cancelled gives back only the remake', async () => {
+    await seedMojito()
+    await signInAs('bartender')
+    await completeFn({ orderId: 'o1', itemId: 'item1' })
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'new', stock: 'waste' })
+    await completeFn({ orderId: 'o1', itemId: 'item1' })
+    expect(await stock()).toBe(120)
+
+    await reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled', stock: 'restock' })
+
+    expect(await stock()).toBe(160)
+    expect((await movements()).map((r) => r['reason']).sort()).toEqual([
+      'reversal', 'reversal', 'sale', 'sale', 'waste',
+    ])
+  })
+
+  it('a call without the stock choice is rejected', async () => {
+    await seedMojito()
+    await signInAs('bartender')
+    await completeFn({ orderId: 'o1', itemId: 'item1' })
+
+    await expect(
+      reverseFn({ orderId: 'o1', itemId: 'item1', target: 'cancelled' }),
+    ).rejects.toMatchObject({ code: 'functions/invalid-argument' })
+    expect(await stock()).toBe(160)
   })
 })

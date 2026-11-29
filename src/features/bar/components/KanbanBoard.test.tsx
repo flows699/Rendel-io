@@ -212,26 +212,45 @@ describe('KanbanBoard — reversing a completed item', () => {
     const user = userEvent.setup()
     renderBoard(done())
 
-    await user.click(screen.getByRole('button', { name: 'Sztornó' }))
+    await user.click(screen.getByRole('button', { name: 'Törlés' }))
 
-    expect(screen.getByRole('heading', { name: 'Tétel sztornózása' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Tétel törlése' })).toBeInTheDocument()
     expect(reverseOrderItemFn).not.toHaveBeenCalled()
   })
 
-  it('writes the item off once confirmed', async () => {
+  it('cancels the item and restocks by default', async () => {
     const user = userEvent.setup()
     renderBoard(done())
 
-    await user.click(screen.getByRole('button', { name: 'Sztornó' }))
+    await user.click(screen.getByRole('button', { name: 'Törlés' }))
     // Scoped to the dialog: the card's own button carries the same label.
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sztornó' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Törlés' }))
 
     expect(reverseOrderItemFn).toHaveBeenCalledWith({
       orderId: 'o1',
       itemId: 'i1',
       target: 'cancelled',
+      stock: 'restock',
     })
-    expect(toastSuccess).toHaveBeenCalledWith('Mojito sztornózva, a készlet visszaírva')
+    expect(toastSuccess).toHaveBeenCalledWith('Mojito törölve, a készlet visszaírva')
+  })
+
+  it('logs a spilled drink as waste instead of restocking it', async () => {
+    const user = userEvent.setup()
+    renderBoard(done())
+
+    await user.click(screen.getByRole('button', { name: 'Újrakészítés' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('radio', { name: /Selejt/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Újrakészítés' }))
+
+    expect(reverseOrderItemFn).toHaveBeenCalledWith({
+      orderId: 'o1',
+      itemId: 'i1',
+      target: 'new',
+      stock: 'waste',
+    })
+    expect(toastSuccess).toHaveBeenCalledWith('Mojito visszakerült a sorba, selejtként naplózva')
   })
 
   it('sends it back to the queue for a remake', async () => {
@@ -247,6 +266,7 @@ describe('KanbanBoard — reversing a completed item', () => {
       orderId: 'o1',
       itemId: 'i1',
       target: 'new',
+      stock: 'restock',
     })
     expect(toastSuccess).toHaveBeenCalledWith(
       'Mojito visszakerült a sorba, a készlet visszaírva',
@@ -257,8 +277,8 @@ describe('KanbanBoard — reversing a completed item', () => {
     const user = userEvent.setup()
     renderBoard(done())
 
-    await user.click(screen.getByRole('button', { name: 'Sztornó' }))
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sztornó' }))
+    await user.click(screen.getByRole('button', { name: 'Törlés' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Törlés' }))
 
     // A 'cancelled' item leaves the hook's result set entirely, so the reconcile
     // effect could never clear an overlay — the asymmetry with handleComplete is
@@ -270,7 +290,7 @@ describe('KanbanBoard — reversing a completed item', () => {
     const user = userEvent.setup()
     renderBoard(done())
 
-    await user.click(screen.getByRole('button', { name: 'Sztornó' }))
+    await user.click(screen.getByRole('button', { name: 'Törlés' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mégse' }))
 
     expect(reverseOrderItemFn).not.toHaveBeenCalled()
@@ -281,8 +301,8 @@ describe('KanbanBoard — reversing a completed item', () => {
     reverseOrderItemFn.mockRejectedValue(new Error('NOT_REVERSIBLE'))
     renderBoard(done())
 
-    await user.click(screen.getByRole('button', { name: 'Sztornó' }))
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sztornó' }))
+    await user.click(screen.getByRole('button', { name: 'Törlés' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Törlés' }))
 
     expect(toastError).toHaveBeenCalledWith('A visszavezetés nem sikerült: NOT_REVERSIBLE')
   })

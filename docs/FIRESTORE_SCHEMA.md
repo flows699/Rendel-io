@@ -130,14 +130,16 @@ Who writes which reason:
 | `sale` | `completeOrderItem` | negative |
 | `refill` | `adjustStock` | positive |
 | `correction` | `adjustStock` | either |
-| `waste` | `adjustStock` | negative |
+| `waste` | `adjustStock`, `reverseOrderItem` (`stock: 'waste'`) | negative |
 | `reversal` | `reverseOrderItem` | opposite of the `sale` row it negates |
 
 A product with no recipe is not stock-tracked and writes **no** row — not a
 zero-delta one. `reverseOrderItem` gives back the negative of the item's own net ledger delta
 per ingredient (so a remade item can be reversed again) rather than
 recomputing the recipe, so a recipe edited in between cannot corrupt the
-ledger; see `docs/DECISIONS.md`.
+ledger; see `docs/DECISIONS.md`. With `stock: 'waste'` (the drink was made and
+lost) each `reversal` row is paired with an equal `waste` row, so the level
+does not move; `waste` rows are left out of that net.
 
 There is deliberately no `ingredientNameSnapshot`. Unlike `priceHufSnapshot`,
 a rename does not change what the guest paid — it relabels the same physical

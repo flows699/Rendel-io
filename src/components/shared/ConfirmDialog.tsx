@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -16,6 +16,8 @@ interface Props {
   /** Label of the destructive action button (e.g. "Törlés") */
   confirmLabel: string
   onConfirm: () => void | Promise<void>
+  /** Extra controls between the description and the buttons (e.g. a choice). */
+  children?: ReactNode
 }
 
 /**
@@ -30,6 +32,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   onConfirm,
+  children,
 }: Props) {
   const [pending, setPending] = useState(false)
 
@@ -50,6 +53,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <div className="flex justify-end gap-2 pt-2">
           <Button
             variant="outline"

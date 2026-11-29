@@ -76,7 +76,7 @@ export function OrderItemCard({
             className="h-11 flex-1 text-muted-foreground"
             onClick={() => onReverse(item, 'cancelled')}
           >
-            Sztornó
+            Törlés
           </Button>
         </div>
       )}

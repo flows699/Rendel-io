@@ -64,6 +64,7 @@ export function KanbanBoard() {
   const [reversing, setReversing] = useState<{ item: BarItem; target: 'new' | 'cancelled' } | null>(
     null,
   )
+  const [reverseStock, setReverseStock] = useState<'restock' | 'waste'>('restock')
 
   async function handleMoveToInProgress(item: BarItem) {
     setItemStatusOptimistic(item.orderId, item.id, 'in_progress')
@@ -108,16 +109,20 @@ export function KanbanBoard() {
     }
   }
 
-  async function handleReverse(item: BarItem, target: 'new' | 'cancelled') {
+  async function handleReverse(
+    item: BarItem,
+    target: 'new' | 'cancelled',
+    stock: 'restock' | 'waste',
+  ) {
     // No optimistic status here, deliberately: useBarItems only subscribes to
     // new / in_progress / ready, so a 'cancelled' item leaves the result set
     // entirely and the reconcile effect would never clear the overlay.
     try {
-      await reverseOrderItemFn({ orderId: item.orderId, itemId: item.id, target })
+      await reverseOrderItemFn({ orderId: item.orderId, itemId: item.id, target, stock })
       toast.success(
-        target === 'new'
-          ? `${item.productNameSnapshot} visszakerült a sorba, a készlet visszaírva`
-          : `${item.productNameSnapshot} sztornózva, a készlet visszaírva`,
+        `${item.productNameSnapshot} ${target === 'new' ? 'visszakerült a sorba' : 'törölve'}, ${
+          stock === 'restock' ? 'a készlet visszaírva' : 'selejtként naplózva'
+        }`,
       )
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Ismeretlen hiba'
@@ -164,23 +169,55 @@ export function KanbanBoard() {
         count={readyItems.length}
         accentClass="text-success"
       >
-        <TableGroups items={readyItems} onReverse={(item, target) => setReversing({ item, target })} />
+        <TableGroups
+          items={readyItems}
+          onReverse={(item, target) => {
+            setReverseStock('restock')
+            setReversing({ item, target })
+          }}
+        />
       </KanbanColumn>
 
       <ConfirmDialog
         open={reversing !== null}
         onOpenChange={(open) => { if (!open) setReversing(null) }}
-        title={reversing?.target === 'new' ? 'Újrakészítés' : 'Tétel sztornózása'}
+        title={reversing?.target === 'new' ? 'Újrakészítés' : 'Tétel törlése'}
         description={
           reversing?.target === 'new'
-            ? `A(z) "${reversing?.item.productNameSnapshot ?? ''}" visszakerül az Új oszlopba, és a hozzá levont alapanyag visszaíródik a készletre. Az újrakészítés ismét levon.`
-            : `A(z) "${reversing?.item.productNameSnapshot ?? ''}" sztornózódik — sosem lesz kiszámlázva —, és a hozzá levont alapanyag visszaíródik a készletre.`
+            ? `A(z) "${reversing?.item.productNameSnapshot ?? ''}" visszakerül az Új oszlopba, az újrakészítés ismét levon.`
+            : `A(z) "${reversing?.item.productNameSnapshot ?? ''}" törlődik, sosem lesz kiszámlázva.`
         }
-        confirmLabel={reversing?.target === 'new' ? 'Újrakészítés' : 'Sztornó'}
+        confirmLabel={reversing?.target === 'new' ? 'Újrakészítés' : 'Törlés'}
         onConfirm={async () => {
-          if (reversing) await handleReverse(reversing.item, reversing.target)
+          if (reversing) await handleReverse(reversing.item, reversing.target, reverseStock)
         }}
-      />
+      >
+        <fieldset className="space-y-1">
+          <legend className="mb-1 text-sm font-medium">Mi történt az elkészült itallal?</legend>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+            <input
+              type="radio"
+              name="reverse-stock"
+              checked={reverseStock === 'restock'}
+              onChange={() => setReverseStock('restock')}
+            />
+            <span>
+              <strong>Sztornó</strong> – tévesen lett kész, a készlet visszaíródik
+            </span>
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+            <input
+              type="radio"
+              name="reverse-stock"
+              checked={reverseStock === 'waste'}
+              onChange={() => setReverseStock('waste')}
+            />
+            <span>
+              <strong>Selejt</strong> – elkészült, de veszendőbe ment
+            </span>
+          </label>
+        </fieldset>
+      </ConfirmDialog>
     </div>
   )
 }

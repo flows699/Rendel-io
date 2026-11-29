@@ -821,6 +821,40 @@ mode — see `docs/UI_DESIGN.md`.
 
 ---
 
+### 2026-11-29 — A reversal asks whether the drink was lost
+
+**Context**: `reverseOrderItem` always gave the stock back. That is right when
+"Kész" was pressed by mistake and nothing was poured, and wrong when the drink
+was made and then spilled: a remake gave back the first portion and deducted
+again, so the ledger showed one portion where two were used. The real loss
+only reached the ledger if an admin later remembered to log it as waste.
+
+**Decision**: the callable takes a required `stock: 'restock' | 'waste'`, and
+the bartender picks it in the confirm dialog ("Sztornó" / "Selejt"; restock is
+the default). With `waste`, each `reversal` row is paired with a `waste` row of
+the same size in the same transaction: `currentAmount` does not move, and the
+ledger stops calling the lost portion a sale. The net-owed computation skips
+`waste` rows — otherwise a spilled-then-remade item, reversed again, would give
+back the spilled portion too. The card's old "Sztornó" button became "Törlés"
+so the word is not used for two things.
+
+**Alternatives considered**:
+- *Write no rows for waste, only flip the status*: rejected — the ledger would
+  keep a `sale` for an item that is never billed, and the next reversal of a
+  remake would give back two portions.
+- *Let the bartender call `adjustStock`*: rejected — it would widen a stock
+  write the rules keep admin-only, and the waste would not be linked to the item.
+- *A third "Selejt" button on the card*: rejected — it cannot express
+  "spilled, make it again", which is the common case.
+
+**Consequences**: the bartender now records waste at the moment it happens; the
+admin's `adjustStock` waste remains for losses not tied to an order item. A
+waste pair has two rows with the same server timestamp, so their order in the
+history dialog is not guaranteed; each row's `balanceAfter` still reads
+correctly in sequence (reversal, then waste).
+
+---
+
 ## Template
 
 ### YYYY-MM-DD — Short decision title

@@ -10,16 +10,21 @@ import { IngredientSchema, OrderItemSchema, OrderSchema, StockMovementSchema } f
 const Input = z.object({
   orderId: z.string().min(1),
   itemId: z.string().min(1),
-  /**
-   * 'new' puts the card back in the queue (it broke, make it again); the remake
-   * will deduct again. 'cancelled' means it will never be billed.
-   */
+  /** 'new' puts the card back in the queue for a remake; 'cancelled' means it will never be billed. */
   target: z.enum(['new', 'cancelled']),
+  /**
+   * 'restock' when the completion was a mistake and nothing was poured: the
+   * ingredients are back on the shelf. 'waste' when the drink was made and
+   * lost: the ingredients are gone, so the level must not move.
+   */
+  stock: z.enum(['restock', 'waste']),
 })
 
 /**
- * Gives back the stock a completed item took, and moves the item to 'new'
- * (remake) or 'cancelled' (write-off).
+ * Undoes a completed item's sale, and moves the item to 'new' (remake) or
+ * 'cancelled' (never billed). With stock: 'restock' the ingredients go back on
+ * the shelf; with 'waste' each reversal row is paired with a 'waste' row of the
+ * same size, so the level stays put but the ledger stops calling it a sale.
  *
  * **The quantity comes from the ledger, not from the recipe.** Inside the
  * transaction we query the item's own stockMovements and give back the
@@ -51,7 +56,7 @@ export const reverseOrderItem = onCall(async (request) => {
     logger.warn('reverseOrderItem: invalid input', { issues: parsed.error.issues })
     throw new HttpsError('invalid-argument', 'Érvénytelen adat')
   }
-  const { orderId, itemId, target } = parsed.data
+  const { orderId, itemId, target, stock } = parsed.data
 
   const firestore = admin.firestore()
   const movements = firestore.collection('stockMovements')
@@ -96,9 +101,14 @@ export const reverseOrderItem = onCall(async (request) => {
       const rows = rowsSnap.docs.map((d) => parseDoc(StockMovementSchema, d, 'egy készletmozgás'))
 
       // Net per ingredient, not "any reversal row exists": a remade item has
-      // sale / reversal / sale, and the second sale is still owed back.
+      // sale / reversal / sale, and the second sale is still owed back. Waste
+      // rows are left out: they record a loss, not a sale still to undo, and
+      // counting them would make a later reversal give back the lost portion.
       const net = new Map<string, number>()
-      for (const r of rows) net.set(r.ingredientId, (net.get(r.ingredientId) ?? 0) + r.delta)
+      for (const r of rows) {
+        if (r.reason === 'waste') continue
+        net.set(r.ingredientId, (net.get(r.ingredientId) ?? 0) + r.delta)
+      }
       const owed = [...net].filter(([, sum]) => sum < 0)
 
       // A product without a recipe has no rows at all: nothing to give back,
@@ -123,18 +133,25 @@ export const reverseOrderItem = onCall(async (request) => {
         const ingredient = parseDoc(IngredientSchema, snap, 'egy alapanyag')
         const delta = -sum
         const balanceAfter = ingredient.currentAmount + delta
-
-        tx.update(snap.ref, { currentAmount: balanceAfter })
-        tx.create(movements.doc(), {
+        const row = {
           ingredientId,
-          delta,
-          balanceAfter,
-          reason: 'reversal',
           orderId,
           orderItemId: itemId,
           userId: caller.uid,
           createdAt: FieldValue.serverTimestamp(),
-        })
+        }
+
+        tx.create(movements.doc(), { ...row, delta, balanceAfter, reason: 'reversal' })
+        if (stock === 'waste') {
+          tx.create(movements.doc(), {
+            ...row,
+            delta: sum,
+            balanceAfter: ingredient.currentAmount,
+            reason: 'waste',
+          })
+        } else {
+          tx.update(snap.ref, { currentAmount: balanceAfter })
+        }
       })
 
       // completedAt / completedBy stay: the ledger is the audit trail now, and
@@ -143,7 +160,7 @@ export const reverseOrderItem = onCall(async (request) => {
     })
   } catch (err) {
     if (err instanceof HttpsError) throw err
-    logger.error('reverseOrderItem: unexpected failure', { orderId, itemId, target, err })
+    logger.error('reverseOrderItem: unexpected failure', { orderId, itemId, target, stock, err })
     throw new HttpsError('internal', 'Ismeretlen hiba történt')
   }
 

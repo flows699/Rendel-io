@@ -119,7 +119,7 @@ callables) is in `functions/CLAUDE.md`.
 |---|---|---|
 | `completeOrderItem` | callable | Atomically deduct stock per recipe + append the ledger rows + mark item ready |
 | `adjustStock` | callable | Admin-only: the one manual stock write (refill / correction / waste), with its ledger row |
-| `reverseOrderItem` | callable | Give back a completed item's stock (remake or write-off), from its own ledger rows |
+| `reverseOrderItem` | callable | Undo a completed item's sale (remake or cancel), from its own ledger rows; restock or log as waste |
 | `settleBill` | callable | Settle a bill; close the order and free the table when it was the last |
 | `openOrder` | callable | Return the table's open order, creating one only if there is none |
 | `createUser` | callable | Admin-only: create Auth user, set role claim, create `/users` doc |

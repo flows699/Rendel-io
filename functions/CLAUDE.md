@@ -14,7 +14,7 @@
 | `openOrder` | callable | `src/orders/openOrder.ts` | Return the table's open order, creating one only if there is none |
 | `completeOrderItem` | callable | `src/orders/completeOrderItem.ts` | Atomic: deduct stock per recipe + mark item ready |
 | `settleBill` | callable | `src/billing/settleBill.ts` | Settle a bill; close the order and free the table when it was the last |
-| `reverseOrderItem` | callable | `src/orders/reverseOrderItem.ts` | Return a completed item's stock (remake or write-off), read from its own ledger rows |
+| `reverseOrderItem` | callable | `src/orders/reverseOrderItem.ts` | Undo a completed item's sale (remake or cancel), read from its own ledger rows; restock it, or log it as waste |
 | `adjustStock` | callable | `src/ingredients/adjustStock.ts` | Admin-only: the one manual stock write — refill / correction / waste, with its ledger row |
 
 The three in the root `CLAUDE.md` are the architecturally load-bearing ones; the

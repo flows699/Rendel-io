@@ -32,8 +32,10 @@ export const completeOrderItemFn = httpsCallable<
 interface ReverseOrderItemInput {
   orderId: string
   itemId: string
-  /** 'new' puts the card back in the queue for a remake; 'cancelled' writes it off. */
+  /** 'new' puts the card back in the queue for a remake; 'cancelled' means it is never billed. */
   target: 'new' | 'cancelled'
+  /** 'restock' when nothing was poured; 'waste' when the drink was made and lost. */
+  stock: 'restock' | 'waste'
 }
 
 /**
