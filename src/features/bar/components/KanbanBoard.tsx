@@ -198,6 +198,7 @@ export function KanbanBoard() {
             <input
               type="radio"
               name="reverse-stock"
+              className="size-4 accent-primary"
               checked={reverseStock === 'restock'}
               onChange={() => setReverseStock('restock')}
             />
@@ -209,6 +210,7 @@ export function KanbanBoard() {
             <input
               type="radio"
               name="reverse-stock"
+              className="size-4 accent-primary"
               checked={reverseStock === 'waste'}
               onChange={() => setReverseStock('waste')}
             />
