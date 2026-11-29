@@ -215,7 +215,7 @@ export function KanbanBoard() {
               onChange={() => setReverseStock('waste')}
             />
             <span>
-              <strong>Selejt</strong> – elkészült, de veszendőbe ment
+              <strong>Selejt</strong> – elkészült, de kiöntötték vagy elrontották
             </span>
           </label>
         </fieldset>
