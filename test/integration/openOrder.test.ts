@@ -110,12 +110,10 @@ function addOrderItem(orderId: string, tableId: string, priceHuf: number, quanti
 // ── setup / teardown ──────────────────────────────────────────────────────────
 
 async function clearEmulatorData() {
-  const batch = adminDb().batch()
-  for (const col of ['tables', 'orders']) {
-    const snap = await adminDb().collection(col).get()
-    snap.docs.forEach((d) => batch.delete(d.ref))
-  }
-  await batch.commit()
+  // Recursive: items left under an already deleted order are invisible to a
+  // collection query, and settleBill would count them as unbilled.
+  await adminDb().recursiveDelete(adminDb().collection('orders'))
+  await adminDb().recursiveDelete(adminDb().collection('tables'))
 }
 
 beforeAll(async () => {

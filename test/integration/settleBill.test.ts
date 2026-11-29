@@ -85,16 +85,13 @@ function settleHuf(billId: string, totalHuf: number, tipHuf = 0) {
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
 async function clearEmulatorData() {
+  // Recursive: items left under an already deleted order are invisible to a
+  // collection query, and settleBill would count them as unbilled.
+  await adminDb().recursiveDelete(adminDb().collection('orders'))
   const batch = adminDb().batch()
-  for (const col of ['orders', 'bills', 'tables', 'settings']) {
+  for (const col of ['bills', 'tables', 'settings']) {
     const snap = await adminDb().collection(col).get()
     snap.docs.forEach((d) => batch.delete(d.ref))
-    if (col === 'orders') {
-      for (const orderDoc of snap.docs) {
-        const items = await orderDoc.ref.collection('items').get()
-        items.docs.forEach((item) => batch.delete(item.ref))
-      }
-    }
   }
   await batch.commit()
 }
